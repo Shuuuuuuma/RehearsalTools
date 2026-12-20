@@ -23,11 +23,35 @@ use windows::Win32::Networking::WinHttp::{
 
 use crate::paths;
 
-/// 同梱 CSV を取得した時点の gakumas-tools コミット SHA．
-pub const BUNDLED_COMMIT: &str = "be37b035f5e59be5b47a183bbebc55684c3367af";
+/// 同梱 CSV を取得した時点のコミット SHA（unoeins / ris）．
+pub const BUNDLED_COMMIT_UNOEINS: &str = "07a080b7c07dc6f5c3292eebdac9bf42f1a91cdd";
+pub const BUNDLED_COMMIT_RIS: &str = "be37b035f5e59be5b47a183bbebc55684c3367af";
 const APP_REPO: &str = "Shuuuuuuma/RehearsalTools";
-/// CSV・画像の取得元リポジトリ（両方の最新コミット日時を比較し，より新しい方を優先して取得する）
+/// 画像フォールバック用のリポジトリ一覧
 const DATA_REPOS: &[&str] = &["unoeins/gakumas-tools", "gakumas-tools/gakumas-tools"];
+
+pub fn normalize_profile(profile: Option<&str>) -> &'static str {
+    match profile.unwrap_or("unoeins").trim() {
+        "ris" => "ris",
+        "koyoota" | "sim-patch" | "simpatch" | "patch" => "koyoota",
+        _ => "unoeins",
+    }
+}
+
+fn default_repo_for_profile(profile: &str) -> &'static str {
+    match profile {
+        "ris" => "gakumas-tools/gakumas-tools",
+        "koyoota" => "gakumas-sim-patch.pages.dev",
+        _ => "unoeins/gakumas-tools",
+    }
+}
+
+fn bundled_commit_for_profile(profile: &str) -> &'static str {
+    match profile {
+        "ris" | "koyoota" => BUNDLED_COMMIT_RIS,
+        _ => BUNDLED_COMMIT_UNOEINS,
+    }
+}
 
 /// 管理対象の全 CSV ファイル名（gakumas-data/csv/ に対応）．
 pub const CSV_FILES: &[&str] = &[
@@ -51,8 +75,8 @@ pub const CSV_FILES: &[&str] = &[
     "stage_texts.csv",
 ];
 
-/// 同梱の初期フォールバック CSV を返す．
-fn bundled_csv(name: &str) -> Option<String> {
+/// プロファイル別の同梱フォールバック CSV を返す．
+fn bundled_csv_base(name: &str) -> Option<String> {
     #[cfg(debug_assertions)]
     {
         fs::read_to_string(paths::data_root().join("static").join("gkdata").join(name)).ok()
@@ -84,66 +108,122 @@ fn bundled_csv(name: &str) -> Option<String> {
     }
 }
 
-fn csv_cache_dir() -> PathBuf {
-    paths::gkdata_dir().join("csv")
+fn bundled_csv_ris_override(name: &str) -> Option<String> {
+    #[cfg(debug_assertions)]
+    {
+        fs::read_to_string(paths::data_root().join("static").join("gkdata_ris").join(name)).ok()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let s = match name {
+            "descriptions.csv" => include_str!("../../static/gkdata_ris/descriptions.csv"),
+            "p_items.csv" => include_str!("../../static/gkdata_ris/p_items.csv"),
+            "produce_exams.csv" => include_str!("../../static/gkdata_ris/produce_exams.csv"),
+            "skill_cards.csv" => include_str!("../../static/gkdata_ris/skill_cards.csv"),
+            "skill_cards_plus_plus.csv" => include_str!("../../static/gkdata_ris/skill_cards_plus_plus.csv"),
+            "stages.csv" => include_str!("../../static/gkdata_ris/stages.csv"),
+            _ => return None,
+        };
+        Some(s.to_string())
+    }
+}
+
+fn bundled_csv_simpatch_override(name: &str) -> Option<String> {
+    #[cfg(debug_assertions)]
+    {
+        fs::read_to_string(paths::data_root().join("static").join("gkdata_simpatch").join(name)).ok()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let s = match name {
+            "p_items.csv" => include_str!("../../static/gkdata_simpatch/p_items.csv"),
+            "skill_cards.csv" => include_str!("../../static/gkdata_simpatch/skill_cards.csv"),
+            "stages.csv" => include_str!("../../static/gkdata_simpatch/stages.csv"),
+            _ => return None,
+        };
+        Some(s.to_string())
+    }
+}
+
+fn bundled_csv(profile: &str, name: &str) -> Option<String> {
+    match profile {
+        "koyoota" => bundled_csv_simpatch_override(name)
+            .or_else(|| bundled_csv_ris_override(name))
+            .or_else(|| bundled_csv_base(name)),
+        "ris" => bundled_csv_ris_override(name).or_else(|| bundled_csv_base(name)),
+        _ => bundled_csv_base(name),
+    }
+}
+
+fn csv_cache_dir(profile: &str) -> PathBuf {
+    paths::gkdata_dir().join("profiles").join(profile).join("csv")
 }
 
 fn img_cache_dir() -> PathBuf {
     paths::gkdata_dir().join("images")
 }
 
-fn meta_path() -> PathBuf {
-    paths::gkdata_dir().join("meta.json")
+fn meta_path(profile: &str) -> PathBuf {
+    paths::gkdata_dir().join("profiles").join(profile).join("meta.json")
 }
 
-fn read_meta() -> Value {
-    fs::read_to_string(meta_path())
+fn read_meta(profile: &str) -> Value {
+    fs::read_to_string(meta_path(profile))
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_else(|| json!({}))
 }
 
-fn has_full_cache() -> bool {
-    let dir = csv_cache_dir();
+fn has_full_cache(profile: &str) -> bool {
+    let dir = csv_cache_dir(profile);
     CSV_FILES.iter().all(|f| dir.join(f).is_file())
 }
 
 /// 現在のデータ状態（キャッシュか同梱か，コミット SHA・更新日時など）を返す．
-pub fn status() -> Value {
-    let cached = has_full_cache();
-    let meta = read_meta();
+pub fn status(profile: Option<&str>) -> Value {
+    let prof = normalize_profile(profile);
+    let cached = has_full_cache(prof);
+    let meta = read_meta(prof);
+    let bundled_commit = bundled_commit_for_profile(prof);
     let commit_sha = if cached {
-        meta["commit_sha"].as_str().unwrap_or(BUNDLED_COMMIT)
+        meta["commit_sha"].as_str().unwrap_or(bundled_commit)
     } else {
-        BUNDLED_COMMIT
+        bundled_commit
     };
+    let short_sha = meta["short_sha"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&commit_sha[..commit_sha.len().min(7)]);
     json!({
+        "profile": prof,
         "source": if cached { "cached" } else { "bundled" },
-        "repo": meta["repo"].as_str().unwrap_or("gakumas-tools/gakumas-tools"),
+        "repo": meta["repo"].as_str().unwrap_or(default_repo_for_profile(prof)),
         "commit_sha": commit_sha,
-        "short_sha": &commit_sha[..commit_sha.len().min(7)],
+        "short_sha": short_sha,
         "commit_date": meta["commit_date"].as_str().unwrap_or(""),
         "commit_message": meta["commit_message"].as_str().unwrap_or(""),
         "updated_at": meta["updated_at"].as_str().unwrap_or(""),
-        "bundled_commit": BUNDLED_COMMIT,
+        "bundled_commit": bundled_commit,
         "csv_count": CSV_FILES.len(),
     })
 }
 
 /// 全 18 CSV を 1 つの JSON オブジェクトにまとめて返す（キャッシュ優先，無ければ同梱）．
-pub fn csv_bundle() -> Value {
-    let dir = csv_cache_dir();
+pub fn csv_bundle(profile: Option<&str>) -> Value {
+    let prof = normalize_profile(profile);
+    let dir = csv_cache_dir(prof);
     let mut files = serde_json::Map::new();
     for &name in CSV_FILES {
         let content = fs::read_to_string(dir.join(name))
             .ok()
             .filter(|s| !s.trim().is_empty())
-            .or_else(|| bundled_csv(name))
+            .or_else(|| bundled_csv(prof, name))
             .unwrap_or_default();
         files.insert(name.to_string(), Value::String(content));
     }
     json!({
-        "meta": status(),
+        "profile": prof,
+        "meta": status(Some(prof)),
         "files": files,
     })
 }
@@ -287,49 +367,171 @@ fn fetch_latest_csv_commit(repo: &str) -> Result<RepoCommit, String> {
     Ok(RepoCommit { repo: repo.to_string(), sha, date, message })
 }
 
-/// GitHub 上の unoeins/gakumas-tools と gakumas-tools/gakumas-tools の最新コミットを比較し，
-/// より新しい方を優先して全 18 CSV を取得・保存する（片方に無い CSV はもう片方／同梱へフォールバック）．
-pub fn check_and_update(force: bool) -> Result<Value, String> {
-    let mut found: Vec<RepoCommit> = Vec::new();
-    let mut last_err = String::new();
-    for &repo in DATA_REPOS {
-        match fetch_latest_csv_commit(repo) {
-            Ok(rc) => found.push(rc),
-            Err(e) => last_err = e,
+fn extract_json_array_at(src: &str, start_idx: usize) -> Option<&str> {
+    let bytes = src.as_bytes();
+    if bytes.get(start_idx).copied() != Some(b'[') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut esc = false;
+    for i in start_idx..bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'[' => depth += 1,
+            b']' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return src.get(start_idx..=i);
+                }
+            }
+            _ => {}
         }
     }
-    if found.is_empty() {
-        return Err(if last_err.is_empty() {
-            "GitHub API から最新情報を取得できませんでした".into()
-        } else {
-            last_err
-        });
-    }
-    // コミット日時（ISO-8601 UTC）が最も新しいリポジトリを優先
-    found.sort_by(|a, b| b.date.cmp(&a.date));
-    let primary = found[0].clone();
-    let fallback = found.get(1).cloned();
+    None
+}
 
-    let current = status();
-    let cur_sha = current["commit_sha"].as_str().unwrap_or("");
-    let cur_repo = current["repo"].as_str().unwrap_or("");
-    let short_repo = primary.repo.split('/').next().unwrap_or(&primary.repo);
-    if !force && cur_sha == primary.sha && cur_repo == primary.repo {
-        return Ok(json!({
-            "updated": false,
-            "up_to_date": true,
-            "message": format!("すでに最新データです（{short_repo} / {}）", &primary.sha[..primary.sha.len().min(7)]),
-            "meta": current,
-        }));
+fn json_rows_to_csv(header_line: &str, rows: &[Value]) -> String {
+    let headers: Vec<&str> = header_line.trim().split(',').collect();
+    let mut out = String::with_capacity(rows.len() * 120);
+    out.push_str(&headers.join(","));
+    out.push('\n');
+    for row in rows {
+        for (idx, h) in headers.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            let raw = match row.get(*h) {
+                Some(Value::Bool(true)) => "TRUE".to_string(),
+                Some(Value::Bool(false)) => "FALSE".to_string(),
+                Some(Value::Number(n)) => n.to_string(),
+                Some(Value::String(s)) => s.clone(),
+                _ => String::new(),
+            };
+            if raw.contains(',') || raw.contains('"') || raw.contains('\n') || raw.contains('\r') {
+                out.push('"');
+                out.push_str(&raw.replace('"', "\"\""));
+                out.push('"');
+            } else {
+                out.push_str(&raw);
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// gakumas-sim-patch.pages.dev の公開チャンクから暫定データ（stages / skill_cards / p_items）を取得する．
+fn fetch_simpatch_overrides(base_csvs: &HashMap<String, String>) -> Result<(HashMap<String, String>, String), String> {
+    let (code, html_bytes) = https_get("gakumas-sim-patch.pages.dev", "/ja/simulator/", None)?;
+    if code != 200 {
+        return Err(format!("gakumas-sim-patch.pages.dev の取得に失敗しました（HTTP {code}）"));
+    }
+    let html = String::from_utf8_lossy(&html_bytes);
+    let mut chunks: Vec<String> = Vec::new();
+    let mut rest = html.as_ref();
+    while let Some(pos) = rest.find("/_next/static/chunks/") {
+        let sub = &rest[pos..];
+        let end = sub.find(|c: char| c == '"' || c == '\'' || c.is_whitespace()).unwrap_or(sub.len());
+        let path = &sub[..end];
+        if path.ends_with(".js") && !chunks.iter().any(|x| x == path) {
+            chunks.push(path.to_string());
+        }
+        rest = &sub[end.max(1)..];
     }
 
-    // 18 個の CSV を最大 4 並列で取得（primary で 404 のファイルは fallback → 同梱へフォールバック）
+    let mut overrides: HashMap<String, String> = HashMap::new();
+    let mut sig_parts: Vec<String> = Vec::new();
+
+    for chunk_path in chunks {
+        if overrides.len() >= 3 {
+            break;
+        }
+        let Ok((200, bytes)) = https_get("gakumas-sim-patch.pages.dev", &chunk_path, None) else {
+            continue;
+        };
+        let Ok(js) = String::from_utf8(bytes) else { continue };
+
+        // stages.csv
+        if !overrides.contains_key("stages.csv") {
+            if let Some(m) = js.find(r#"[{"id":1,"name":"シーズン1 ステージ1""#) {
+                if let Some(arr_s) = extract_json_array_at(&js, m) {
+                    if let Ok(rows) = serde_json::from_str::<Vec<Value>>(arr_s) {
+                        if let Some(hdr) = base_csvs.get("stages.csv").and_then(|s| s.lines().next()) {
+                            overrides.insert("stages.csv".into(), json_rows_to_csv(hdr, &rows));
+                            sig_parts.push(chunk_path.clone());
+                        }
+                    }
+                }
+            }
+        }
+        // skill_cards.csv
+        if !overrides.contains_key("skill_cards.csv") && js.contains(r#""availableCustomizations""#) {
+            if let Some(m) = js.find(r#"[{"id":1,"name":"#) {
+                if let Some(arr_s) = extract_json_array_at(&js, m) {
+                    if let Ok(rows) = serde_json::from_str::<Vec<Value>>(arr_s) {
+                        if rows.len() > 500 && rows[0].get("availableCustomizations").is_some() {
+                            if let Some(hdr) = base_csvs.get("skill_cards.csv").and_then(|s| s.lines().next()) {
+                                overrides.insert("skill_cards.csv".into(), json_rows_to_csv(hdr, &rows));
+                                sig_parts.push(chunk_path.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // p_items.csv
+        if !overrides.contains_key("p_items.csv") && js.contains(r#""mode":"stage""#) {
+            if let Some(m) = js.find(r#"[{"id":1,"name":"#) {
+                if let Some(arr_s) = extract_json_array_at(&js, m) {
+                    if let Ok(rows) = serde_json::from_str::<Vec<Value>>(arr_s) {
+                        if rows.len() > 200 && rows[0].get("mode").is_some() && rows[0].get("availableCustomizations").is_none() {
+                            if let Some(hdr) = base_csvs.get("p_items.csv").and_then(|s| s.lines().next()) {
+                                overrides.insert("p_items.csv".into(), json_rows_to_csv(hdr, &rows));
+                                sig_parts.push(chunk_path.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if overrides.is_empty() {
+        return Err("gakumas-sim-patch.pages.dev から暫定データを検出できませんでした".into());
+    }
+    sig_parts.sort();
+    let tag = sig_parts
+        .first()
+        .and_then(|s| s.rsplit('/').next())
+        .map(|s| s.trim_end_matches(".js").to_string())
+        .unwrap_or_else(|| "patch".into());
+    Ok((overrides, tag))
+}
+
+fn download_csvs_from_github(
+    profile: &str,
+    primary: &RepoCommit,
+    fallback: Option<&RepoCommit>,
+) -> Result<HashMap<String, String>, String> {
     let mut downloaded: HashMap<String, String> = HashMap::with_capacity(CSV_FILES.len());
     let chunks: Vec<Vec<&str>> = CSV_FILES.chunks(5).map(|c| c.to_vec()).collect();
     let mut handles = Vec::new();
     for chunk in chunks {
         let primary = primary.clone();
-        let fallback = fallback.clone();
+        let fallback = fallback.cloned();
+        let prof = profile.to_string();
         handles.push(std::thread::spawn(move || -> Result<Vec<(String, String)>, String> {
             let mut part = Vec::new();
             for name in chunk {
@@ -338,7 +540,6 @@ pub fn check_and_update(force: bool) -> Result<Value, String> {
                 let text = if c == 200 {
                     String::from_utf8(bytes).map_err(|_| format!("{name} の UTF-8 変換に失敗しました"))?
                 } else if c == 404 {
-                    // 片方のリポジトリに未存在の CSV（例: unoeins 側の previews.csv）はフォールバック取得
                     let mut fb_text = None;
                     if let Some(fb) = &fallback {
                         let fb_path = format!("/{}/{}/packages/gakumas-data/csv/{name}", fb.repo, fb.sha);
@@ -350,7 +551,9 @@ pub fn check_and_update(force: bool) -> Result<Value, String> {
                             }
                         }
                     }
-                    fb_text.or_else(|| bundled_csv(name)).ok_or_else(|| format!("{name} の取得に失敗しました（HTTP 404）"))?
+                    fb_text
+                        .or_else(|| bundled_csv(&prof, name))
+                        .ok_or_else(|| format!("{name} の取得に失敗しました（HTTP 404）"))?
                 } else {
                     return Err(format!("{name} の取得に失敗しました（HTTP {c}）"));
                 };
@@ -368,24 +571,83 @@ pub fn check_and_update(force: bool) -> Result<Value, String> {
             downloaded.insert(k, v);
         }
     }
+    Ok(downloaded)
+}
 
-    let dir = csv_cache_dir();
+/// 指定プロファイル（unoeins / ris / koyoota）の最新 CSV を取得・保存する．
+pub fn check_and_update(profile: Option<&str>, force: bool) -> Result<Value, String> {
+    let prof = normalize_profile(profile);
+
+    let (primary, fallback) = match prof {
+        "ris" => (fetch_latest_csv_commit("gakumas-tools/gakumas-tools")?, None),
+        "koyoota" => (fetch_latest_csv_commit("gakumas-tools/gakumas-tools")?, None),
+        _ => (
+            fetch_latest_csv_commit("unoeins/gakumas-tools")?,
+            fetch_latest_csv_commit("gakumas-tools/gakumas-tools").ok(),
+        ),
+    };
+
+    let current = status(Some(prof));
+    let cur_sha = current["commit_sha"].as_str().unwrap_or("");
+    let short_repo = match prof {
+        "ris" => "ris",
+        "koyoota" => "koyoota",
+        _ => "unoeins",
+    };
+
+    if prof != "koyoota" && !force && cur_sha == primary.sha && current["source"] == "cached" {
+        return Ok(json!({
+            "updated": false,
+            "up_to_date": true,
+            "message": format!("すでに最新データです（{short_repo} / {}）", &primary.sha[..primary.sha.len().min(7)]),
+            "meta": current,
+        }));
+    }
+
+    let mut downloaded = download_csvs_from_github(prof, &primary, fallback.as_ref())?;
+    let mut final_sha = primary.sha.clone();
+    let mut final_short = primary.sha[..primary.sha.len().min(7)].to_string();
+    let mut final_repo = primary.repo.clone();
+    let mut final_msg = primary.message.clone();
+
+    if prof == "koyoota" {
+        let (overrides, tag) = fetch_simpatch_overrides(&downloaded)?;
+        let n_ov = overrides.len();
+        for (k, v) in overrides {
+            downloaded.insert(k, v);
+        }
+        final_sha = format!("{}@{tag}", &primary.sha[..primary.sha.len().min(7)]);
+        final_short = format!("koyoota/{}", &primary.sha[..primary.sha.len().min(7)]);
+        final_repo = "gakumas-sim-patch.pages.dev".into();
+        final_msg = format!("暫定データ {n_ov} 種適用（ベース ris {}）", &primary.sha[..primary.sha.len().min(7)]);
+        if !force && cur_sha == final_sha && current["source"] == "cached" {
+            return Ok(json!({
+                "updated": false,
+                "up_to_date": true,
+                "message": format!("すでに最新データです（koyoota / {}）", final_short),
+                "meta": current,
+            }));
+        }
+    }
+
+    let dir = csv_cache_dir(prof);
     fs::create_dir_all(&dir).map_err(|e| format!("キャッシュフォルダを作成できません: {e}"))?;
     for (name, text) in &downloaded {
         fs::write(dir.join(name), text).map_err(|e| format!("{name} の保存に失敗しました: {e}"))?;
     }
 
     let meta = json!({
-        "repo": primary.repo,
-        "commit_sha": primary.sha,
+        "profile": prof,
+        "repo": final_repo,
+        "commit_sha": final_sha,
+        "short_sha": final_short,
         "commit_date": primary.date,
-        "commit_message": primary.message,
+        "commit_message": final_msg,
         "updated_at": Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
     });
-    fs::write(meta_path(), serde_json::to_string_pretty(&meta).unwrap_or_default())
+    fs::write(meta_path(prof), serde_json::to_string_pretty(&meta).unwrap_or_default())
         .map_err(|e| format!("メタデータの保存に失敗しました: {e}"))?;
 
-    // 失敗画像キャッシュもクリア（新カード追加で画像が生えた可能性があるため）
     if let Ok(mut neg) = neg_img_cache().lock() {
         neg.clear();
     }
@@ -393,8 +655,8 @@ pub fn check_and_update(force: bool) -> Result<Value, String> {
     Ok(json!({
         "updated": true,
         "up_to_date": true,
-        "message": format!("最新データへ更新しました（{short_repo} / {}）", &primary.sha[..primary.sha.len().min(7)]),
-        "meta": status(),
+        "message": format!("最新データへ更新しました（{short_repo} / {final_short}）"),
+        "meta": status(Some(prof)),
     }))
 }
 
@@ -609,13 +871,20 @@ mod tests {
 
     #[test]
     fn bundled_csvs_all_present() {
-        let bundle = csv_bundle();
-        let files = bundle["files"].as_object().expect("files object");
-        assert_eq!(files.len(), CSV_FILES.len());
-        for &name in CSV_FILES {
-            let text = files.get(name).and_then(|v| v.as_str()).unwrap_or("");
-            assert!(!text.trim().is_empty(), "{name} が空です");
+        for prof in ["unoeins", "ris", "koyoota"] {
+            let bundle = csv_bundle(Some(prof));
+            let files = bundle["files"].as_object().expect("files object");
+            assert_eq!(files.len(), CSV_FILES.len(), "profile={prof}");
+            for &name in CSV_FILES {
+                let text = files.get(name).and_then(|v| v.as_str()).unwrap_or("");
+                assert!(!text.trim().is_empty(), "profile={prof} {name} が空です");
+            }
         }
+        let u = csv_bundle(Some("unoeins"));
+        assert!(u["files"]["stages.csv"].as_str().unwrap().contains("223,シーズン58 ステージ3"));
+        let sp = csv_bundle(Some("koyoota"));
+        assert!(sp["files"]["stages.csv"].as_str().unwrap().contains("9583,シーズン58 ステージ3"));
+        assert!(sp["files"]["skill_cards.csv"].as_str().unwrap().contains("setConcentrationEffectBuff(0.1,2)"));
     }
 
     #[test]

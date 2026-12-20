@@ -4,7 +4,7 @@
  * バンドルして static/gk-engine.js を生成するスクリプト．
  *
  * 使い方（エンジン本体を更新したい時だけ実行，通常ビルドには不要）:
- *   node tools/build-gk-engine.mjs <gakumas-tools リポジトリのパス> [esbuild のパス]
+ *   node tools/build-gk-engine.mjs <gakumas-tools リポジトリのパス> [esbuild のパス] [出力ファイル名] [ファクトリ関数名]
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -12,11 +12,13 @@ import { pathToFileURL } from "node:url";
 
 const repoDir = process.argv[2];
 if (!repoDir) {
-  console.error("Usage: node tools/build-gk-engine.mjs <gakumas-tools-dir> [esbuild-module-path]");
+  console.error("Usage: node tools/build-gk-engine.mjs <gakumas-tools-dir> [esbuild-module-path] [out-file] [factory-name]");
   process.exit(1);
 }
 
 const esbuildArg = process.argv[3] || "esbuild";
+const outFileName = process.argv[4] || "gk-engine.js";
+const factoryName = process.argv[5] || "createGkRuntime";
 const esbuild = await import(
   fs.existsSync(esbuildArg) ? pathToFileURL(path.resolve(esbuildArg)).href : esbuildArg
 );
@@ -115,7 +117,7 @@ const gkPlugin = {
   },
 };
 
-const outFile = path.join(root, "static", "gk-engine.js");
+const outFile = path.join(root, "static", outFileName);
 await esbuild.build({
   stdin: { contents: `export * from "__gk_entry__";`, resolveDir: gkRoot },
   bundle: true,
@@ -128,7 +130,7 @@ await esbuild.build({
   banner: {
     js: [
       "/* Gakumas Tools Engine Bundle — based on gakumas-tools (BSD-3-Clause, Copyright (c) 2024-2026 risりす) */",
-      "globalThis.createGkRuntime = function(rawCsvMap) {",
+      `globalThis.${factoryName} = function(rawCsvMap) {`,
     ].join("\n"),
   },
   footer: {

@@ -403,11 +403,12 @@ impl App {
             }
 
             // ================= シミュレーターデータ（gkdata） =================
-            ("GET", ["api", "gkdata", "status"]) => ok(gkdata::status()),
-            ("GET", ["api", "gkdata", "csv_bundle"]) => ok(gkdata::csv_bundle()),
+            ("GET", ["api", "gkdata", "status"]) => ok(gkdata::status(query.get("profile").map(String::as_str))),
+            ("GET", ["api", "gkdata", "csv_bundle"]) => ok(gkdata::csv_bundle(query.get("profile").map(String::as_str))),
             ("POST", ["api", "gkdata", "update"]) => {
                 let force = body["force"].as_bool().unwrap_or(false);
-                gkdata::check_and_update(force).map_err(|e| (502, e)).and_then(ok)
+                let profile = body["profile"].as_str();
+                gkdata::check_and_update(profile, force).map_err(|e| (502, e)).and_then(ok)
             }
             ("GET", ["api", "gkdata", "img", kind, name]) => {
                 let idol = query.get("idol").map(String::as_str);

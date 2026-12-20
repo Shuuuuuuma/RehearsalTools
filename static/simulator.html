@@ -6,7 +6,8 @@
 <title>学マス コンテストシミュレーター（ローカル）</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="/gk-engine.js"></script>
+<script src="/gk-engine-unoeins.js"></script>
+<script src="/gk-engine-ris.js"></script>
 <style>
   body { background:#f8fafc; color:#0f172a; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI",Meiryo,sans-serif; }
   .card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
@@ -55,6 +56,11 @@
       <h1 class="text-sm md:text-base font-bold text-slate-800 flex items-center gap-1.5 whitespace-nowrap">
         <span>🧮</span> コンテストシミュレーター
       </h1>
+      <select id="simProfile" class="border border-pink-300 bg-pink-50 text-pink-900 font-bold rounded-lg px-2 py-0.5 text-xs focus:outline-none focus:border-pink-500" title="シミュレーターのエンジン・データ版を切り替え（unoeins / ris 本家 / koyoota 暫定）">
+        <option value="unoeins">unoeins版 (gktools.unoeins.org)</option>
+        <option value="ris">ris版 (gktools.ris.moe 本家)</option>
+        <option value="koyoota">koyoota版 (暫定データ入り)</option>
+      </select>
       <span id="dataBadge" class="px-2 py-0.5 rounded-full border font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">データ読込中...</span>
       <button type="button" id="appUpdateBadge" class="hidden px-2 py-0.5 rounded-full border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold whitespace-nowrap transition-colors"></button>
       <span id="dataSummary" class="text-[11px] text-slate-500"></span>
@@ -127,7 +133,7 @@
       <!-- 共有 URL ＆ 保存済み編成 -->
       <div class="card p-2.5 space-y-1.5 text-xs">
         <div class="flex gap-1.5">
-          <input id="urlInput" type="text" placeholder="gktools の共有 URL（https://gktools.unoeins.org/simulator/?...）を貼り付け" class="flex-1 border border-slate-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-pink-500">
+          <input id="urlInput" type="text" placeholder="共有 URL（gktools.unoeins.org / gktools.ris.moe / gakumas-sim-patch.pages.dev）を貼り付け" class="flex-1 border border-slate-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-pink-500">
           <button onclick="importFromUrl()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">URL読込</button>
           <button onclick="copyShareUrl()" class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-medium px-2 py-1 rounded-lg whitespace-nowrap" title="gktools 互換の共有 URL をコピー">🔗 共有</button>
         </div>
@@ -293,6 +299,7 @@
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="dist" aria-selected="true">📊 スコア分布</button>
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="compare">⚖ リハーサル実測比較</button>
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="explore">🔎 入れ替え探索</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="opt">⚡ パラメータ・体力最適化</button>
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="stats">📋 カード統計 ＆ ログ</button>
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="ai">🧠 AI キャリブレーション</button>
       </div>
@@ -362,6 +369,7 @@
                 <span id="expCustUsage" class="text-[11px] px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">カスタム枠：通常 0/4・サポカ 0/2・固有 0/2</span>
               </div>
               <div class="flex flex-wrap gap-1">
+                <button type="button" data-exp-preset="empty" onclick="quickSelectExploreSlots('empty')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">空枠を全選択</button>
                 <button type="button" data-exp-preset="pitems_sub" onclick="quickSelectExploreSlots('pitems_sub')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">Pアイテム2〜4</button>
                 <button type="button" data-exp-preset="mem0_sub" onclick="quickSelectExploreSlots('mem0_sub')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">メモリー1 (2〜6)</button>
                 <button type="button" data-exp-preset="mem1_sub" onclick="quickSelectExploreSlots('mem1_sub')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">メモリー2 (2〜6)</button>
@@ -430,6 +438,160 @@
             <thead><tr><th class="text-center w-10">#</th><th class="text-left">候補</th><th class="text-right">平均</th><th class="text-right">現在比</th><th class="text-right">中央値</th><th class="text-center w-20">操作</th></tr></thead>
             <tbody><tr><td colspan="6" class="text-center text-slate-400 py-8">「探索開始」を押すとランキングが表示されます．</td></tr></tbody>
           </table>
+        </div>
+      </section>
+
+      <!-- タブ 3.5: パラメータ・体力最適化 -->
+      <section id="rtab-opt" class="hidden space-y-3">
+        <!-- 共通コントロールバー -->
+        <div class="card p-4 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">⚡ 各パラメータ（Vo/Da/Vi）＆ 体力 最適化モード</h3>
+              <p class="text-[11px] text-slate-500">上限・下限・固定枠を考慮した Vo/Da/Vi 最適配分（限界効率＆実シミュ検証付き）と，体力レンジ並列探索による最適体力・コスパ最適体力を求めます．</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span id="optCurrentBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 num">現在: -</span>
+              <button type="button" onclick="syncOptInputsFromLoadout(true)" class="text-[11px] px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">現在値から再設定</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <label class="inline-flex items-center gap-1.5">
+              <span class="text-slate-600 font-semibold">候補あたり試行:</span>
+              <select id="optRuns" class="border border-slate-300 rounded-lg px-2 py-1 bg-white num">
+                <option value="100">100 回（高速）</option>
+                <option value="200" selected>200 回（標準）</option>
+                <option value="500">500 回（高精度）</option>
+                <option value="1000">1,000 回（超精密）</option>
+              </select>
+            </label>
+            <button id="btnOptParamsRun" type="button" onclick="runParamOptMode()" class="bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-bold px-3 py-1.5 rounded-lg">⚡ 各パラメータ最適化</button>
+            <button id="btnOptStaminaRun" type="button" onclick="runStaminaOptMode()" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold px-3 py-1.5 rounded-lg">💚 体力最適化</button>
+            <button id="btnOptBothRun" type="button" onclick="runCombinedOptMode()" class="bg-pink-600 hover:bg-pink-700 disabled:opacity-40 text-white font-bold px-3 py-1.5 rounded-lg">🚀 パラメータ＋体力 同時最適化</button>
+            <button id="btnOptCancel" type="button" onclick="cancelOptMode()" class="hidden bg-slate-700 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg">■ 中断</button>
+          </div>
+          <div id="optModeProgress" class="hidden text-xs bg-sky-50 border border-sky-200 text-sky-900 rounded-lg px-3 py-1.5"></div>
+          <div id="optCombinedCard" class="hidden bg-pink-50 border border-pink-300 rounded-lg p-3 space-y-2"></div>
+        </div>
+
+        <!-- ① 各パラメータ（Vo / Da / Vi）最適化 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-800">🎯 各パラメータ最適化（Vo / Da / Vi）</h4>
+              <p class="text-[11px] text-slate-500">合計値や各ステータスの下限・上限・固定枠を指定し，シーズン上限・下限ペナルティ込みの厳密倍率で最適配分を算出します．</p>
+            </div>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="optParamVerifySim" type="checkbox" checked class="accent-amber-600">
+              <span class="text-slate-700">周辺候補を実シミュ並列検証（AI 札切り変化込み）</span>
+            </label>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5">
+                <span class="font-semibold text-slate-700">合計ステータス予算:</span>
+                <input id="optParamTotal" type="number" min="0" step="10" class="w-28 border border-slate-300 rounded px-2 py-1 text-right font-bold num bg-white">
+              </label>
+              <button type="button" onclick="resetOptTotalToCurrent()" class="text-[11px] px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">現在の合計に戻す</button>
+              <span id="optStageCapHint" class="text-[11px] text-slate-500 num"></span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <div class="bg-white border border-rose-200 rounded-lg p-2 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-rose-600">Vocal (Vo)</span>
+                  <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] text-slate-600">
+                    <input id="optLockVo" type="checkbox" onchange="onOptLockChange()" class="accent-rose-600">固定
+                  </label>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <label class="block text-[10px] text-slate-500">下限<input id="optMinVo" type="number" min="0" value="0" class="mt-0.5 w-full border border-slate-300 rounded px-1.5 py-0.5 text-right num bg-white"></label>
+                  <label class="block text-[10px] text-slate-500">上限<input id="optMaxVo" type="number" min="0" value="3360" class="mt-0.5 w-full border border-slate-300 rounded px-1.5 py-0.5 text-right num bg-white"></label>
+                </div>
+              </div>
+              <div class="bg-white border border-sky-200 rounded-lg p-2 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sky-600">Dance (Da)</span>
+                  <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] text-slate-600">
+                    <input id="optLockDa" type="checkbox" onchange="onOptLockChange()" class="accent-sky-600">固定
+                  </label>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <label class="block text-[10px] text-slate-500">下限<input id="optMinDa" type="number" min="0" value="0" class="mt-0.5 w-full border border-slate-300 rounded px-1.5 py-0.5 text-right num bg-white"></label>
+                  <label class="block text-[10px] text-slate-500">上限<input id="optMaxDa" type="number" min="0" value="3360" class="mt-0.5 w-full border border-slate-300 rounded px-1.5 py-0.5 text-right num bg-white"></label>
+                </div>
+              </div>
+              <div class="bg-white border border-amber-200 rounded-lg p-2 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-amber-600">Visual (Vi)</span>
+                  <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] text-slate-600">
+                    <input id="optLockVi" type="checkbox" onchange="onOptLockChange()" class="accent-amber-600">固定
+                  </label>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <label class="block text-[10px] text-slate-500">下限<input id="optMinVi" type="number" min="0" value="0" class="mt-0.5 w-full border border-slate-300 rounded px-1.5 py-0.5 text-right num bg-white"></label>
+                  <label class="block text-[10px] text-slate-500">上限<input id="optMaxVi" type="number" min="0" value="3360" class="mt-0.5 w-full border border-slate-300 rounded px-1.5 py-0.5 text-right num bg-white"></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="optParamResultWrap" class="hidden space-y-2.5">
+            <div id="optParamSummary" class="bg-amber-50 border border-amber-300 rounded-lg p-3"></div>
+            <div id="optParamSensitivity" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="sheet w-full text-xs num" id="optParamTable">
+                <thead><tr><th class="text-left">候補</th><th>Vo</th><th>Da</th><th>Vi</th><th>倍率 (Vo/Da/Vi)</th><th class="text-right">平均</th><th class="text-right">現在比</th><th class="text-right">中央値</th><th class="text-center w-16">操作</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ② 体力最適化 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-800">💚 体力最適化（レンジ並列探索）</h4>
+              <p class="text-[11px] text-slate-500">指定範囲の体力を同一シードで並列シミュレーションし，最大スコア体力と「最大の 99% に到達するコスパ最小体力」を可視化します（低体力トリガー系アイテム・休む回避のスイートスポット発見に有効です）．</p>
+            </div>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="optStaminaRefine" type="checkbox" checked class="accent-emerald-600">
+              <span class="text-slate-700">ピーク周辺を 1 刻みで精密探索</span>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-end gap-2.5 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <label class="block">
+              <span class="text-slate-600">最小体力</span>
+              <input id="optStaMin" type="number" min="1" max="300" value="25" class="mt-0.5 block w-20 border border-slate-300 rounded px-2 py-1 text-right font-semibold num bg-white">
+            </label>
+            <label class="block">
+              <span class="text-slate-600">最大体力</span>
+              <input id="optStaMax" type="number" min="1" max="300" value="75" class="mt-0.5 block w-20 border border-slate-300 rounded px-2 py-1 text-right font-semibold num bg-white">
+            </label>
+            <label class="block">
+              <span class="text-slate-600">探索刻み幅</span>
+              <select id="optStaStep" class="mt-0.5 block border border-slate-300 rounded px-2 py-1 bg-white num">
+                <option value="1">1 刻み（全探索）</option>
+                <option value="2" selected>2 刻み（推奨）</option>
+                <option value="5">5 刻み（高速）</option>
+              </select>
+            </label>
+            <button type="button" onclick="setOptStaminaPreset(20, 20)" class="text-[11px] px-2 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">現在 ±20</button>
+            <button type="button" onclick="setOptStaminaPreset(null, null, 20, 80)" class="text-[11px] px-2 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">20〜80</button>
+          </div>
+
+          <div id="optStaminaResultWrap" class="hidden space-y-2.5">
+            <div id="optStaminaSummary" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+            <div class="relative w-full" style="height: 260px;"><canvas id="optStaminaChart"></canvas></div>
+            <div class="overflow-x-auto max-h-[280px] overflow-y-auto border border-slate-200 rounded-lg">
+              <table class="sheet w-full text-xs num" id="optStaminaTable">
+                <thead><tr><th class="text-center w-10">#</th><th class="text-right">体力</th><th class="text-right">平均</th><th class="text-right">現在比</th><th class="text-right">中央値</th><th class="text-right">Q1〜Q3</th><th class="text-center w-20">操作</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -693,6 +855,17 @@
 
 <script>
 let GK = null;
+const _savedProf = localStorage.getItem("gkSimProfile");
+let SIM_PROFILE = _savedProf === "sim-patch"
+  ? "koyoota"
+  : ["unoeins", "ris", "koyoota"].includes(_savedProf)
+    ? _savedProf
+    : "unoeins";
+const SIM_PROFILE_INFO = {
+  unoeins: { label: "unoeins版 (gktools.unoeins.org)", shareBase: "https://gktools.unoeins.org/simulator/?" },
+  ris: { label: "ris版 (gktools.ris.moe 本家)", shareBase: "https://gktools.ris.moe/ja/simulator/?" },
+  koyoota: { label: "koyoota版 (gakumas-sim-patch.pages.dev 暫定)", shareBase: "https://gakumas-sim-patch.pages.dev/ja/simulator/?" },
+};
 let CSV_MAP = {};
 let WORKERS = [];
 let WORKER_READY = false;
@@ -702,6 +875,11 @@ let LAST_RESULT = null;
 let LAST_OPT = null;
 let DIST_CHART = null;
 let CMP_CHART = null;
+let OPT_STAMINA_CHART = null;
+let OPT_RUN_ID = 0;
+let OPT_ACTIVE_BATCH_ID = 0;
+let OPT_INPUTS_INIT = false;
+let OPT_CANDIDATES_MAP = {};
 let REHEARSAL_ROWS = [];
 let REHEARSAL_NAMES = {};
 let STAGE_CAT = "contest";
@@ -760,14 +938,62 @@ function showToast(msg, kind = "info") {
 
 // ================= データ初期化 ＆ 自動更新 =================
 async function initDataAndEngine() {
-  const res = await fetch("/api/gkdata/csv_bundle");
+  const sel = document.getElementById("simProfile");
+  if (sel) sel.value = SIM_PROFILE;
+  const res = await fetch(`/api/gkdata/csv_bundle?profile=${encodeURIComponent(SIM_PROFILE)}`);
   const bundle = await res.json();
   CSV_MAP = bundle.files || {};
   await applyRuntime(bundle.meta);
 }
 
-async function applyRuntime(meta) {
-  GK = globalThis.createGkRuntime(CSV_MAP);
+async function switchSimProfile(nextProfile, { silent = false, keepStage = true } = {}) {
+  const norm = nextProfile === "sim-patch"
+    ? "koyoota"
+    : ["unoeins", "ris", "koyoota"].includes(nextProfile) ? nextProfile : "unoeins";
+  if (norm === SIM_PROFILE && GK) return;
+
+  // 実行中の処理を安全に停止
+  ACTIVE_RUN_ID++;
+  cancelExplore();
+  cancelOptMode();
+
+  const prevStageObj = (GK && LOADOUT.stageId && LOADOUT.stageId !== "custom")
+    ? GK.data.Stages.getById(LOADOUT.stageId)
+    : null;
+
+  SIM_PROFILE = norm;
+  localStorage.setItem("gkSimProfile", SIM_PROFILE);
+  const sel = document.getElementById("simProfile");
+  if (sel) {
+    sel.value = SIM_PROFILE;
+    sel.disabled = true;
+  }
+  try {
+    const res = await fetch(`/api/gkdata/csv_bundle?profile=${encodeURIComponent(SIM_PROFILE)}`);
+    const bundle = await res.json();
+    CSV_MAP = bundle.files || {};
+    LAST_RESULT = null;
+    LAST_OPT = null;
+    OPT_INPUTS_INIT = false;
+    document.getElementById("optBanner")?.classList.add("hidden");
+    document.getElementById("btnOptimizeParams").disabled = true;
+    document.getElementById("btnExportSimCsv").disabled = true;
+    await applyRuntime(bundle.meta, { prevStageObj: keepStage ? prevStageObj : null });
+    const info = SIM_PROFILE_INFO[SIM_PROFILE];
+    document.getElementById("updateMsg").textContent = "";
+    if (!silent) showToast(`${info.label} に切り替えました．`, "ok");
+  } catch (e) {
+    showToast("バージョン切替に失敗しました: " + e.message, "error");
+  } finally {
+    if (sel) sel.disabled = false;
+  }
+}
+
+async function applyRuntime(meta, { prevStageObj = null } = {}) {
+  const factory = SIM_PROFILE === "unoeins"
+    ? globalThis.createGkRuntimeUnoeins
+    : globalThis.createGkRuntimeRis;
+  GK = factory(CSV_MAP);
   renderDataBadge(meta);
   if (!LOADOUT.stageId) {
     const def = GK.loadout.loadoutFromSearchParams(new URLSearchParams(""));
@@ -780,6 +1006,19 @@ async function applyRuntime(meta) {
       skillCardIdGroups: def.skillCardIdGroups,
       customizationGroups: def.customizationGroups,
     };
+  } else if (LOADOUT.stageId !== "custom" && !GK.data.Stages.getById(LOADOUT.stageId)) {
+    // 別バージョンでステージ ID が異なる場合（例: unoeins 223 ↔ koyoota 9583），同シーズン・同ステージ番号で引き継ぐ
+    const allStages = GK.data.Stages.getAll();
+    const matched = prevStageObj
+      ? allStages.find(s => s.type === prevStageObj.type && s.season === prevStageObj.season && s.stage === prevStageObj.stage)
+        || allStages.find(s => s.name === prevStageObj.name)
+      : null;
+    if (matched) {
+      LOADOUT.stageId = matched.id;
+    } else {
+      const latestContest = [...allStages].reverse().find(s => s.type === "contest") || allStages[0];
+      if (latestContest) LOADOUT.stageId = latestContest.id;
+    }
   }
   renderStageList();
   pruneLoadoutForStage(true);
@@ -791,10 +1030,10 @@ async function applyRuntime(meta) {
 function renderDataBadge(meta) {
   const badge = document.getElementById("dataBadge");
   const isCached = meta?.source === "cached";
-  const shortRepo = (meta?.repo || "").split("/")[0];
+  const profTag = SIM_PROFILE === "koyoota" ? "koyoota" : SIM_PROFILE === "ris" ? "ris" : "unoeins";
   badge.textContent = isCached
-    ? `更新済 (${shortRepo ? shortRepo + "/" : ""}${meta.short_sha || "-"})`
-    : `同梱データ (${meta?.short_sha || "-"})`;
+    ? `更新済 (${profTag} / ${meta.short_sha || "-"})`
+    : `同梱 (${profTag} / ${meta?.short_sha || "-"})`;
   badge.className = "px-2 py-0.5 rounded-full border font-semibold " +
     (isCached ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-slate-100 text-slate-700 border-slate-300");
   const cards = GK.data.SkillCards.getAll().length;
@@ -807,20 +1046,27 @@ function renderDataBadge(meta) {
 async function updateGkData(force = false, silent = false) {
   const btn = document.getElementById("btnUpdateData");
   const msg = document.getElementById("updateMsg");
+  const targetProfile = SIM_PROFILE;
   btn.disabled = true;
-  if (!silent) msg.textContent = "GitHub の最新データを確認中...";
+  if (!silent) {
+    msg.textContent = targetProfile === "koyoota"
+      ? "koyoota版 暫定データを確認中..."
+      : `${targetProfile} の最新データを確認中...`;
+  }
   try {
     const res = await fetch("/api/gkdata/update", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ force }),
+      body: JSON.stringify({ force, profile: targetProfile }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "更新に失敗しました");
+    if (SIM_PROFILE !== targetProfile) return;
     msg.textContent = data.message || "確認完了";
     if (data.updated) {
-      const bRes = await fetch("/api/gkdata/csv_bundle");
+      const bRes = await fetch(`/api/gkdata/csv_bundle?profile=${encodeURIComponent(targetProfile)}`);
       const bundle = await bRes.json();
+      if (SIM_PROFILE !== targetProfile) return;
       CSV_MAP = bundle.files || {};
       await applyRuntime(bundle.meta);
       msg.textContent = `✅ ${data.message}（即時反映しました）`;
@@ -883,7 +1129,7 @@ async function initWorkerPool() {
         }
       };
       w.addEventListener("message", onMsg);
-      w.postMessage({ type: "init", id: i, csvMap: CSV_MAP });
+      w.postMessage({ type: "init", id: i, profile: SIM_PROFILE, csvMap: CSV_MAP });
     }));
   }
   await Promise.all(initPromises);
@@ -1027,6 +1273,7 @@ function renderStageList(pruneIfChanged = false) {
   if (pruneIfChanged && String(prevStageId) !== String(LOADOUT.stageId)) {
     pruneLoadoutForStage(false);
     populatePIdols();
+    OPT_INPUTS_INIT = false;
     renderAll();
   } else {
     populatePIdols();
@@ -1139,6 +1386,7 @@ function renderAll() {
   renderExploreSlotOptions();
   renderAiCardSliders();
   renderManualCardSelects();
+  syncOptInputsFromLoadout(!OPT_INPUTS_INIT);
 }
 
 function renderPItems() {
@@ -1560,10 +1808,22 @@ function clearCurrentCust() {
 }
 
 // ================= 共有 URL ＆ ローカル保存 =================
-function importFromUrl() {
+function detectProfileFromUrl(raw) {
+  if (/gakumas-sim-patch\.pages\.dev/i.test(raw)) return "koyoota";
+  if (/gktools\.ris\.moe/i.test(raw)) return "ris";
+  if (/gktools\.unoeins\.org/i.test(raw)) return "unoeins";
+  return null;
+}
+
+async function importFromUrl() {
   const raw = document.getElementById("urlInput").value.trim();
   if (!raw || !GK) return;
   try {
+    const detected = detectProfileFromUrl(raw);
+    if (detected && detected !== SIM_PROFILE) {
+      await switchSimProfile(detected, { silent: true, keepStage: false });
+      showToast(`URL に合わせて ${SIM_PROFILE_INFO[detected].label} に自動切替しました．`, "ok");
+    }
     const qStr = raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : raw;
     const sp = new URLSearchParams(qStr);
     const parsed = GK.loadout.loadoutFromSearchParams(sp);
@@ -1583,6 +1843,7 @@ function importFromUrl() {
       customizationGroups: parsed.customizationGroups,
     };
     SELECTED_IDOL_ID = null;
+    OPT_INPUTS_INIT = false;
     renderStageList();
     renderAll();
     document.getElementById("urlInput").value = "";
@@ -1594,9 +1855,10 @@ function importFromUrl() {
 async function copyShareUrl() {
   try {
     const sp = GK.loadout.loadoutToSearchParams(LOADOUT);
-    const url = `https://gktools.unoeins.org/simulator/?${sp.toString()}`;
+    const base = (SIM_PROFILE_INFO[SIM_PROFILE] || SIM_PROFILE_INFO.unoeins).shareBase;
+    const url = `${base}${sp.toString()}`;
     await navigator.clipboard.writeText(url);
-    showToast("共有 URL をクリップボードにコピーしました．", "ok");
+    showToast(`共有 URL（${SIM_PROFILE}）をクリップボードにコピーしました．`, "ok");
   } catch (e) {
     showToast("コピーに失敗しました: " + e.message, "error");
   }
@@ -1727,6 +1989,8 @@ async function runSimulation() {
     const parts = (await Promise.all(workerPromises)).filter(Boolean);
     if (ACTIVE_RUN_ID !== runId || !parts.length) return;
     LAST_RESULT = GK.simUtils.mergeResults(parts);
+    LAST_RESULT._stageId = stage.id;
+    LAST_RESULT._stamina = LOADOUT.params[3];
     const sec = ((performance.now() - t0) / 1000).toFixed(2);
     document.getElementById("resultMeta").textContent =
       `${stage.name || "カスタム"}・${LAST_RESULT.scores.length.toLocaleString()} 回完了（${sec} 秒 / ${numWorkers} 並列）`;
@@ -1873,6 +2137,915 @@ function applyOptimizedParams() {
   LOADOUT.params[2] = LAST_OPT.params.visual;
   renderAll();
   document.getElementById("optBanner").classList.add("hidden");
+}
+
+// ================= パラメータ（Vo/Da/Vi）・体力 最適化モード =================
+function getStageStatCap(stage, enterPercents) {
+  if (!stage || stage.type !== "contest" || enterPercents) return 9999;
+  const s = Number(stage.season) || 99;
+  if (s < 10) return 1800;
+  if (s < 16) return 2160;
+  if (s < 25) return 2400;
+  if (s < 37) return 2760;
+  return 3360;
+}
+
+function updateOptCurrentBadge() {
+  const el = document.getElementById("optCurrentBadge");
+  const capEl = document.getElementById("optStageCapHint");
+  if (!el || !GK) return;
+  const [vo, da, vi, sta] = LOADOUT.params;
+  const tot = Math.round((vo || 0) + (da || 0) + (vi || 0));
+  el.textContent = `現在: Vo ${vo} / Da ${da} / Vi ${vi}（合計 ${tot}）・体力 ${sta}`;
+  if (capEl) {
+    const st = currentStageObj();
+    const cap = getStageStatCap(st, LOADOUT.enterPercents);
+    const s55 = st?.type === "contest" && !LOADOUT.enterPercents && Number(st.season) >= 55 && st.criteria;
+    const penNote = s55
+      ? ` ／ 下限ペナルティ境界: Vo ${Math.ceil(900 * st.criteria.vocal)}・Da ${Math.ceil(900 * st.criteria.dance)}・Vi ${Math.ceil(900 * st.criteria.visual)}`
+      : "";
+    capEl.textContent = st?.type === "contest" && !LOADOUT.enterPercents
+      ? `ステージ上限: ${cap}${penNote}`
+      : "カスタム／% 入力モード（上限なし）";
+  }
+}
+
+function syncOptInputsFromLoadout(overwriteInputs = false) {
+  if (!GK) return;
+  updateOptCurrentBadge();
+  if (!overwriteInputs) return;
+  OPT_INPUTS_INIT = true;
+  const [vo, da, vi, sta] = LOADOUT.params;
+  const tot = Math.round((vo || 0) + (da || 0) + (vi || 0));
+  const st = currentStageObj();
+  const cap = getStageStatCap(st, LOADOUT.enterPercents);
+  const maxDef = st?.type === "contest" && !LOADOUT.enterPercents ? cap : Math.max(tot, 5000);
+  const setV = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+  setV("optParamTotal", tot);
+  setV("optMinVo", 0); setV("optMaxVo", Math.max(maxDef, vo || 0));
+  setV("optMinDa", 0); setV("optMaxDa", Math.max(maxDef, da || 0));
+  setV("optMinVi", 0); setV("optMaxVi", Math.max(maxDef, vi || 0));
+  const curSta = Math.max(1, Math.round(sta || 50));
+  setV("optStaMin", Math.max(10, curSta - 20));
+  setV("optStaMax", curSta + 25);
+  onOptLockChange();
+}
+
+function resetOptTotalToCurrent() {
+  readParamInputs();
+  const tot = Math.round((LOADOUT.params[0] || 0) + (LOADOUT.params[1] || 0) + (LOADOUT.params[2] || 0));
+  const el = document.getElementById("optParamTotal");
+  if (el) el.value = tot;
+  updateOptCurrentBadge();
+}
+
+function onOptLockChange() {
+  for (const k of ["Vo", "Da", "Vi"]) {
+    const locked = !!document.getElementById(`optLock${k}`)?.checked;
+    const minEl = document.getElementById(`optMin${k}`);
+    const maxEl = document.getElementById(`optMax${k}`);
+    if (minEl) minEl.disabled = locked;
+    if (maxEl) maxEl.disabled = locked;
+  }
+}
+
+function setOptStaminaPreset(minus, plus, absMin = null, absMax = null) {
+  readParamInputs();
+  const curSta = Math.max(1, Math.round(LOADOUT.params[3] || 50));
+  const lo = absMin != null ? absMin : Math.max(1, curSta - (minus ?? 20));
+  const hi = absMax != null ? absMax : curSta + (plus ?? 25);
+  document.getElementById("optStaMin").value = lo;
+  document.getElementById("optStaMax").value = hi;
+}
+
+function setOptBusy(busy) {
+  ["btnOptParamsRun", "btnOptStaminaRun", "btnOptBothRun"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.disabled = busy;
+  });
+  document.getElementById("btnOptCancel")?.classList.toggle("hidden", !busy);
+}
+
+function cancelOptMode() {
+  const bid = OPT_ACTIVE_BATCH_ID;
+  OPT_RUN_ID++;
+  if (bid) {
+    for (const w of WORKERS) w.postMessage({ type: "sim_cancel", runId: bid });
+  }
+  setOptBusy(false);
+  const prog = document.getElementById("optModeProgress");
+  if (prog) {
+    prog.classList.remove("hidden");
+    prog.textContent = "最適化を中断しました．";
+  }
+}
+
+async function evalOptBatch(sessionId, items, stage, seed, runsPer, label) {
+  if (OPT_RUN_ID !== sessionId) return null;
+  if (!items.length) return [];
+  const prog = document.getElementById("optModeProgress");
+  prog.classList.remove("hidden");
+  const total = items.length;
+  const chunkSize = Math.max(16, WORKERS.length * 4);
+  const allResults = [];
+  let completedBase = 0;
+
+  for (let offset = 0; offset < total; offset += chunkSize) {
+    if (OPT_RUN_ID !== sessionId) return null;
+    const chunk = items.slice(offset, offset + chunkSize);
+    const batchRunId = ++EXPLORE_BATCH_SEQ;
+    OPT_ACTIVE_BATCH_ID = batchRunId;
+    prog.textContent = `${label}：${completedBase} / ${total} 候補（${runsPer}回/候補・${WORKERS.length}並列）`;
+
+    const buckets = Array.from({ length: WORKERS.length }, () => []);
+    chunk.forEach((it, idx) => buckets[idx % WORKERS.length].push({ key: it.key, id: it.id ?? 0, loadout: it.loadout }));
+    const doneByWorker = new Array(WORKERS.length).fill(0);
+
+    const workerJobs = WORKERS.map((w, wi) => new Promise((resolve, reject) => {
+      if (!buckets[wi].length) return resolve([]);
+      const cleanup = () => {
+        w.removeEventListener("message", onMsg);
+        w.removeEventListener("error", onErr);
+        w.removeEventListener("messageerror", onErr);
+      };
+      const onErr = (ev) => {
+        cleanup();
+        reject(new Error(ev?.message || `Worker#${wi + 1} で異常終了しました`));
+      };
+      const onMsg = (ev) => {
+        const d = ev.data;
+        if (d.runId !== batchRunId) return;
+        if (d.type === "batch_progress") {
+          doneByWorker[wi] = d.done;
+          const tot = completedBase + doneByWorker.reduce((a, b) => a + b, 0);
+          prog.textContent = `${label}：${tot} / ${total} 候補（${runsPer}回/候補・${WORKERS.length}並列）`;
+        } else if (d.type === "batch_result") {
+          cleanup();
+          resolve(d.results || []);
+        } else if (d.type === "error") {
+          cleanup();
+          reject(new Error(d.message));
+        }
+      };
+      w.addEventListener("message", onMsg);
+      w.addEventListener("error", onErr);
+      w.addEventListener("messageerror", onErr);
+      w.postMessage({
+        type: "score_batch", runId: batchRunId, stage, items: buckets[wi], seed,
+        runsPerCandidate: runsPer, strategyName: "HeuristicStrategy", aiProfile: getActiveAiProfile(),
+      });
+    }));
+
+    const chunkRes = (await Promise.all(workerJobs)).flat();
+    if (OPT_RUN_ID !== sessionId) return null;
+    for (const r of chunkRes) allResults.push(r);
+    completedBase += chunk.length;
+  }
+  return allResults;
+}
+
+// scoreStats を得るための並列ベースライン計測（未実行時や体力変更直後に自動呼び出し）
+async function collectScoreStatsParallel(sessionId, stage, loadout, totalRuns, label) {
+  if (OPT_RUN_ID !== sessionId) return null;
+  const prog = document.getElementById("optModeProgress");
+  prog.classList.remove("hidden");
+  const runId = ++EXPLORE_BATCH_SEQ;
+  OPT_ACTIVE_BATCH_ID = runId;
+  const numWorkers = WORKERS.length;
+  const chunkSize = Math.max(20, Math.min(80, Math.ceil(totalRuns / (numWorkers * 3))));
+  let remaining = totalRuns;
+  let done = 0;
+  prog.textContent = `${label}：0 / ${totalRuns} 回（${numWorkers}並列）`;
+
+  const jobs = WORKERS.map(w => new Promise((resolve, reject) => {
+    const cleanup = () => {
+      w.removeEventListener("message", onMsg);
+      w.removeEventListener("error", onErr);
+      w.removeEventListener("messageerror", onErr);
+    };
+    const onErr = (ev) => { cleanup(); reject(new Error(ev?.message || "Worker エラー")); };
+    const dispatch = () => {
+      if (OPT_RUN_ID !== sessionId) {
+        w.postMessage({ type: "sim_cancel", runId });
+        cleanup();
+        return resolve(null);
+      }
+      if (remaining > 0) {
+        const n = Math.min(chunkSize, remaining);
+        remaining -= n;
+        w.postMessage({ type: "sim_chunk", runId, numRuns: n });
+      } else {
+        w.postMessage({ type: "sim_finish", runId });
+      }
+    };
+    const onMsg = (ev) => {
+      const d = ev.data;
+      if (d.runId !== runId) return;
+      if (d.type === "sim_chunk_done") {
+        done += d.numRuns;
+        prog.textContent = `${label}：${Math.min(done, totalRuns)} / ${totalRuns} 回（${numWorkers}並列）`;
+        dispatch();
+      } else if (d.type === "sim_result") {
+        cleanup();
+        resolve(d.result);
+      } else if (d.type === "error") {
+        cleanup();
+        reject(new Error(d.message));
+      }
+    };
+    w.addEventListener("message", onMsg);
+    w.addEventListener("error", onErr);
+    w.addEventListener("messageerror", onErr);
+    w.postMessage({ type: "sim_start", runId, stage, loadout, strategyName: "HeuristicStrategy", aiProfile: getActiveAiProfile() });
+    dispatch();
+  }));
+
+  const parts = (await Promise.all(jobs)).filter(Boolean);
+  if (OPT_RUN_ID !== sessionId || !parts.length) return null;
+  return GK.simUtils.mergeResults(parts);
+}
+
+function readParamOptConstraints(baseLoadout, stage) {
+  const cur = [
+    Math.round(baseLoadout.params[0] || 0),
+    Math.round(baseLoadout.params[1] || 0),
+    Math.round(baseLoadout.params[2] || 0),
+  ];
+  const rawTot = Number(document.getElementById("optParamTotal")?.value);
+  const totalBudget = Number.isFinite(rawTot) && rawTot >= 0 ? Math.round(rawTot) : (cur[0] + cur[1] + cur[2]);
+  const capDef = getStageStatCap(stage, baseLoadout.enterPercents);
+  const keys = ["Vo", "Da", "Vi"];
+  const locked = [], lo = [], hi = [];
+  for (let i = 0; i < 3; i++) {
+    const lk = !!document.getElementById(`optLock${keys[i]}`)?.checked;
+    locked.push(lk);
+    if (lk) {
+      lo.push(cur[i]);
+      hi.push(cur[i]);
+    } else {
+      const mn = Math.max(0, Math.round(Number(document.getElementById(`optMin${keys[i]}`)?.value) || 0));
+      const rawMx = document.getElementById(`optMax${keys[i]}`)?.value;
+      const mx = (rawMx === "" || rawMx == null) ? Math.max(capDef, totalBudget) : Math.max(mn, Math.round(Number(rawMx) || 0));
+      lo.push(mn);
+      hi.push(mx);
+    }
+  }
+  return { cur, totalBudget, locked, lo, hi, capDef };
+}
+
+function projectParamsFeasible(vec, lo, hi, totalBudget) {
+  const x = [0, 1, 2].map(i => Math.min(hi[i], Math.max(lo[i], Math.round(vec[i]))));
+  let diff = totalBudget - (x[0] + x[1] + x[2]);
+  for (let guard = 0; guard < 10 && diff !== 0; guard++) {
+    const free = [0, 1, 2].filter(i => diff > 0 ? x[i] < hi[i] : x[i] > lo[i]);
+    if (!free.length) break;
+    const share = diff > 0 ? Math.max(1, Math.floor(diff / free.length)) : Math.min(-1, Math.ceil(diff / free.length));
+    for (const i of free) {
+      if (diff === 0) break;
+      const room = diff > 0 ? hi[i] - x[i] : lo[i] - x[i];
+      const d = diff > 0 ? Math.min(diff, share, room) : Math.max(diff, share, room);
+      x[i] += d;
+      diff -= d;
+    }
+  }
+  return x;
+}
+
+function solveConstrainedParams(scoreStats, stage, baseLoadout, constraints) {
+  if (!scoreStats || !scoreStats.numRuns) return { error: "スコア統計が取得できませんでした．" };
+  const { cur, totalBudget, locked, lo, hi } = constraints;
+  const minSum = lo[0] + lo[1] + lo[2];
+  const maxSum = hi[0] + hi[1] + hi[2];
+  if (minSum > totalBudget) return { error: `下限・固定値の合計（${minSum}）が合計ステータス予算（${totalBudget}）を超えています．` };
+  if (maxSum < totalBudget) return { error: `上限・固定値の合計（${maxSum}）が合計ステータス予算（${totalBudget}）に届きません．` };
+
+  const baseCfg = GK.loadout.stageConfigFor(stage, baseLoadout);
+  const baseMult = baseCfg.typeMultipliers;
+  if (!baseMult?.vocal || !baseMult?.dance || !baseMult?.visual) {
+    return { error: "現在のステータス倍率が 0 のため最適化できません（Vo/Da/Vi に正の値を設定してください）．" };
+  }
+
+  const totals = { vocal: 0, dance: 0, visual: 0 };
+  for (const t of scoreStats.turns || []) {
+    if (!t?.totalScoreByType) continue;
+    totals.vocal += t.totalScoreByType.vocal || 0;
+    totals.dance += t.totalScoreByType.dance || 0;
+    totals.visual += t.totalScoreByType.visual || 0;
+  }
+  const numRuns = scoreStats.numRuns;
+  const sta = baseLoadout.params[3] ?? 50;
+
+  const evalVec = (v) => {
+    const tmp = { ...baseLoadout, params: [v[0], v[1], v[2], sta] };
+    const m = GK.loadout.stageConfigFor(stage, tmp).typeMultipliers;
+    const score = (
+      totals.vocal * (m.vocal / baseMult.vocal) +
+      totals.dance * (m.dance / baseMult.dance) +
+      totals.visual * (m.visual / baseMult.visual)
+    ) / numRuns;
+    return { avg: score, mult: m };
+  };
+
+  const baseEval = evalVec(cur);
+  const crit = stage.criteria || { vocal: 0.34, dance: 0.33, visual: 0.33 };
+  const critSum = (crit.vocal || 0) + (crit.dance || 0) + (crit.visual || 0) || 1;
+  const s55 = stage.type === "contest" && !baseLoadout.enterPercents && Number(stage.season) >= 55;
+  const s55Floor = s55
+    ? [Math.ceil(900 * (crit.vocal || 0)), Math.ceil(900 * (crit.dance || 0)), Math.ceil(900 * (crit.visual || 0))]
+    : [0, 0, 0];
+  const remS55 = Math.max(0, totalBudget - (s55Floor[0] + s55Floor[1] + s55Floor[2]));
+
+  // シーズン 55+ の下限ペナルティ段差にも対応するため複数初期点から座標上昇を実行
+  const starts = [
+    projectParamsFeasible(cur, lo, hi, totalBudget),
+    projectParamsFeasible([totalBudget * (crit.vocal / critSum), totalBudget * (crit.dance / critSum), totalBudget * (crit.visual / critSum)], lo, hi, totalBudget),
+    projectParamsFeasible([totalBudget / 3, totalBudget / 3, totalBudget / 3], lo, hi, totalBudget),
+    projectParamsFeasible([
+      s55Floor[0] + remS55 * (crit.vocal / critSum),
+      s55Floor[1] + remS55 * (crit.dance / critSum),
+      s55Floor[2] + remS55 * (crit.visual / critSum),
+    ], lo, hi, totalBudget),
+  ];
+
+  const pairs = [[0, 1], [0, 2], [1, 2]].filter(([a, b]) => !locked[a] && !locked[b]);
+  const steps = [200, 100, 50, 20, 10, 5, 2, 1];
+  let bestVec = starts[0];
+  let bestEv = evalVec(bestVec);
+
+  for (const stVec of starts) {
+    let curVec = [...stVec];
+    let curEv = evalVec(curVec);
+    for (const step of steps) {
+      let improved = true;
+      let guard = 0;
+      while (improved && guard++ < 80) {
+        improved = false;
+        for (const [a, b] of pairs) {
+          for (const dir of [1, -1]) {
+            const na = curVec[a] + step * dir;
+            const nb = curVec[b] - step * dir;
+            if (na < lo[a] || na > hi[a] || nb < lo[b] || nb > hi[b]) continue;
+            const cand = [...curVec];
+            cand[a] = na;
+            cand[b] = nb;
+            const ev = evalVec(cand);
+            if (ev.avg > curEv.avg + 1e-6) {
+              curVec = cand;
+              curEv = ev;
+              improved = true;
+            }
+          }
+        }
+      }
+    }
+    if (curEv.avg > bestEv.avg + 1e-6) {
+      bestVec = curVec;
+      bestEv = curEv;
+    }
+  }
+
+  // +100 限界効率（最適点・現在点から各ステを単独で +100 したときのスコア増分）
+  const stageCap = getStageStatCap(stage, baseLoadout.enterPercents);
+  const sensitivity = [0, 1, 2].map(i => {
+    const bumped = [...bestVec];
+    bumped[i] += 100;
+    const evBump = evalVec(bumped);
+    const curBumped = [...cur];
+    curBumped[i] += 100;
+    const evCurBump = evalVec(curBumped);
+    return {
+      idx: i,
+      atCap: stage.type === "contest" && !baseLoadout.enterPercents && bestVec[i] >= stageCap,
+      gainAtOpt: Math.round(evBump.avg - bestEv.avg),
+      gainAtCur: Math.round(evCurBump.avg - baseEval.avg),
+    };
+  });
+
+  // 実シミュ検証用の周辺候補を生成（解析最適の ±120 / ±240 シフト）
+  const neighbors = [];
+  const seen = new Set([cur.join(","), bestVec.join(",")]);
+  const addNeighbor = (label, v) => {
+    const k = v.join(",");
+    if (seen.has(k)) return;
+    seen.add(k);
+    neighbors.push({ label, vec: v, pred: evalVec(v) });
+  };
+  const names = ["Vo", "Da", "Vi"];
+  for (const shift of [120, 240]) {
+    for (const [a, b] of pairs) {
+      for (const dir of [1, -1]) {
+        const cand = [...bestVec];
+        cand[a] += shift * dir;
+        cand[b] -= shift * dir;
+        if (cand[a] < lo[a] || cand[a] > hi[a] || cand[b] < lo[b] || cand[b] > hi[b]) continue;
+        const hiName = dir > 0 ? names[a] : names[b];
+        const loName = dir > 0 ? names[b] : names[a];
+        addNeighbor(`${hiName}+${shift}/${loName}-${shift}`, cand);
+      }
+    }
+  }
+
+  return {
+    baseVec: cur,
+    baseEval,
+    optVec: bestVec,
+    optEval: bestEv,
+    sensitivity,
+    neighbors: neighbors.slice(0, 8),
+    evalVec,
+  };
+}
+
+function fmtMultStr(m) {
+  if (!m) return "-";
+  return `${Math.round((m.vocal || 0) * 100)}% / ${Math.round((m.dance || 0) * 100)}% / ${Math.round((m.visual || 0) * 100)}%`;
+}
+
+function applyOptCandidate(key) {
+  const cand = OPT_CANDIDATES_MAP[key];
+  if (!cand) return;
+  if (cand.vo != null) LOADOUT.params[0] = cand.vo;
+  if (cand.da != null) LOADOUT.params[1] = cand.da;
+  if (cand.vi != null) LOADOUT.params[2] = cand.vi;
+  if (cand.stamina != null) LOADOUT.params[3] = cand.stamina;
+  renderAll();
+  showToast(`${cand.toastLabel || "最適設定"}を適用しました．`, "ok");
+}
+
+function renderParamOptResult(solved, simRows, stage, baseLoadout) {
+  const wrap = document.getElementById("optParamResultWrap");
+  wrap.classList.remove("hidden");
+  const cur = solved.baseVec;
+  const sta = baseLoadout.params[3] ?? 50;
+
+  // 実シミュ結果があれば実シミュ 1 位を最良とし，なければ解析最適を最良とする
+  const baseRow = simRows ? simRows.find(r => r.key === "cur") : null;
+  const bestRow = simRows ? [...simRows].sort((a, b) => b.avg - a.avg)[0] : null;
+  const winVec = bestRow ? bestRow.vec : solved.optVec;
+  const winMult = bestRow ? bestRow.mult : solved.optEval.mult;
+  const winAvg = bestRow ? bestRow.avg : Math.round(solved.optEval.avg);
+  const baseAvg = baseRow ? baseRow.avg : Math.round(solved.baseEval.avg);
+  const diff = winAvg - baseAvg;
+  const fmtDelta = (v) => v === 0 ? "±0" : `${v > 0 ? "+" : ""}${v}`;
+
+  const bestKey = `p_best_${Date.now()}`;
+  OPT_CANDIDATES_MAP[bestKey] = {
+    vo: winVec[0], da: winVec[1], vi: winVec[2],
+    toastLabel: `Vo ${winVec[0]} / Da ${winVec[1]} / Vi ${winVec[2]}`,
+  };
+
+  document.getElementById("optParamSummary").innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="space-y-0.5">
+        <div class="text-xs font-bold text-amber-900">
+          🏆 最適配分${simRows ? "（実シミュ検証済み）" : "（解析推定）"}：
+          <span class="text-rose-700">Vo ${winVec[0]}</span> <span class="text-[10px] text-slate-500">(${fmtDelta(winVec[0] - cur[0])})</span> /
+          <span class="text-sky-700">Da ${winVec[1]}</span> <span class="text-[10px] text-slate-500">(${fmtDelta(winVec[1] - cur[1])})</span> /
+          <span class="text-amber-700">Vi ${winVec[2]}</span> <span class="text-[10px] text-slate-500">(${fmtDelta(winVec[2] - cur[2])})</span>
+        </div>
+        <div class="text-[11px] text-amber-900 num">
+          期待平均 <b>${winAvg.toLocaleString()}</b>（現在比 <span class="${diff >= 0 ? "text-emerald-700" : "text-rose-600"} font-bold">${diff >= 0 ? "+" : ""}${diff.toLocaleString()}</span>）
+          ／ 倍率: ${fmtMultStr(winMult)}（体力 ${sta} 基準）
+        </div>
+      </div>
+      <button type="button" onclick="applyOptCandidate('${bestKey}')" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 py-1.5 rounded-lg">この配分を適用</button>
+    </div>
+  `;
+
+  const statLabels = [
+    { name: "Vocal (Vo)", cls: "border-rose-200 bg-rose-50/50 text-rose-800" },
+    { name: "Dance (Da)", cls: "border-sky-200 bg-sky-50/50 text-sky-800" },
+    { name: "Visual (Vi)", cls: "border-amber-200 bg-amber-50/50 text-amber-800" },
+  ];
+  const bestSens = Math.max(...solved.sensitivity.map(s => s.gainAtCur));
+  document.getElementById("optParamSensitivity").innerHTML = solved.sensitivity.map((s, i) => {
+    const isTop = s.gainAtCur === bestSens && s.gainAtCur > 0;
+    return `
+      <div class="rounded-lg border p-2 ${statLabels[i].cls}">
+        <div class="flex items-center justify-between">
+          <span class="font-bold">${statLabels[i].name} +100 の伸び</span>
+          ${s.atCap ? `<span class="text-[10px] px-1.5 rounded bg-slate-200 text-slate-600 font-bold">上限到達</span>`
+            : isTop ? `<span class="text-[10px] px-1.5 rounded bg-emerald-100 text-emerald-800 font-bold">最優先</span>` : ""}
+        </div>
+        <div class="mt-1 num text-sm font-bold">${s.gainAtCur >= 0 ? "+" : ""}${s.gainAtCur.toLocaleString()} <span class="text-[10px] font-normal opacity-80">（現在配分比）</span></div>
+        <div class="text-[10px] opacity-80 num">最適配分比: ${s.gainAtOpt >= 0 ? "+" : ""}${s.gainAtOpt.toLocaleString()}</div>
+      </div>
+    `;
+  }).join("");
+
+  const rows = simRows
+    ? [...simRows].sort((a, b) => b.avg - a.avg)
+    : [
+        { key: "opt", label: "解析最適配分", vec: solved.optVec, mult: solved.optEval.mult, avg: Math.round(solved.optEval.avg), median: null, isCur: false },
+        { key: "cur", label: "【現在の配分】", vec: solved.baseVec, mult: solved.baseEval.mult, avg: Math.round(solved.baseEval.avg), median: null, isCur: true },
+        ...solved.neighbors.map((nb, idx) => ({
+          key: `nb_${idx}`, label: nb.label, vec: nb.vec, mult: nb.pred.mult, avg: Math.round(nb.pred.avg), median: null, isCur: false,
+        })),
+      ].sort((a, b) => b.avg - a.avg);
+
+  const tbody = rows.map((r, idx) => {
+    const ck = `pr_${idx}_${Date.now()}`;
+    OPT_CANDIDATES_MAP[ck] = { vo: r.vec[0], da: r.vec[1], vi: r.vec[2], toastLabel: `Vo ${r.vec[0]} / Da ${r.vec[1]} / Vi ${r.vec[2]}` };
+    const d = r.avg - baseAvg;
+    const dCls = d > 0 ? "text-emerald-700 font-bold" : d < 0 ? "text-rose-600" : "text-slate-500";
+    return `
+      <tr class="${r.isCur ? "bg-amber-50 font-bold" : ""}">
+        <td class="text-left">${esc(r.label)}</td>
+        <td class="text-right">${r.vec[0]}</td>
+        <td class="text-right">${r.vec[1]}</td>
+        <td class="text-right">${r.vec[2]}</td>
+        <td class="text-center text-[10px] text-slate-600">${fmtMultStr(r.mult)}</td>
+        <td class="text-right font-bold">${r.avg.toLocaleString()}</td>
+        <td class="text-right ${dCls}">${r.isCur ? "-" : `${d >= 0 ? "+" : ""}${d.toLocaleString()}`}</td>
+        <td class="text-right">${r.median != null ? r.median.toLocaleString() : "-"}</td>
+        <td class="text-center">${r.isCur ? "-" : `<button type="button" onclick="applyOptCandidate('${ck}')" class="bg-amber-600 hover:bg-amber-700 text-white text-[10px] px-2 py-0.5 rounded">適用</button>`}</td>
+      </tr>
+    `;
+  }).join("");
+  document.querySelector("#optParamTable tbody").innerHTML = tbody;
+  return { bestVec: winVec, bestAvg: winAvg, baseAvg };
+}
+
+async function executeParamOptInternal(sessionId, stage, baseLoadout, runsPer, forcedScoreStats = null) {
+  const verifySim = !!document.getElementById("optParamVerifySim")?.checked;
+  const constraints = readParamOptConstraints(baseLoadout, stage);
+  const prog = document.getElementById("optModeProgress");
+  prog.classList.remove("hidden");
+
+  let scoreStats = forcedScoreStats;
+  if (!scoreStats && LAST_RESULT?.scoreStats?.numRuns) {
+    const curLo = baseLoadout;
+    // 既存 LAST_RESULT が同じステージ・体力ならそのまま再利用し，未実行時は自動計測する
+    if (LAST_RESULT._stageId === stage.id && LAST_RESULT._stamina === curLo.params[3]) {
+      scoreStats = LAST_RESULT.scoreStats;
+    }
+  }
+  if (!scoreStats) {
+    const baseRuns = Math.max(200, Math.min(600, runsPer * 2));
+    const merged = await collectScoreStatsParallel(sessionId, stage, baseLoadout, baseRuns, "基準スコア分布を計測中");
+    if (!merged) return null;
+    scoreStats = merged.scoreStats;
+  }
+
+  const solved = solveConstrainedParams(scoreStats, stage, baseLoadout, constraints);
+  if (solved.error) {
+    showToast(solved.error, "error");
+    return null;
+  }
+
+  let simRows = null;
+  if (verifySim) {
+    const seed = Math.floor(Math.random() * 1e9);
+    const verifyRuns = Math.min(1000, Math.max(300, runsPer));
+    const sta = baseLoadout.params[3] ?? 50;
+    const items = [
+      { key: "cur", label: "【現在の配分】", vec: solved.baseVec, mult: solved.baseEval.mult, isCur: true },
+      ...(solved.optVec.join(",") !== solved.baseVec.join(",")
+        ? [{ key: "opt", label: "解析最適配分", vec: solved.optVec, mult: solved.optEval.mult, isCur: false }]
+        : []),
+      ...solved.neighbors.map((nb, idx) => ({
+        key: `nb_${idx}`, label: nb.label, vec: nb.vec, mult: nb.pred.mult, isCur: false,
+      })),
+    ].map(it => ({
+      ...it,
+      id: 0,
+      loadout: { ...cloneLoadoutLite(baseLoadout), params: [it.vec[0], it.vec[1], it.vec[2], sta] },
+    }));
+
+    const res = await evalOptBatch(sessionId, items, stage, seed, verifyRuns, "各パラメータ候補を実シミュ検証中");
+    if (!res) return null;
+    const metaByKey = Object.fromEntries(items.map(x => [x.key, x]));
+    simRows = res.map(r => ({
+      ...metaByKey[r.key],
+      avg: r.avg,
+      median: r.median,
+      q1: r.q1,
+      q3: r.q3,
+    }));
+  }
+
+  const summary = renderParamOptResult(solved, simRows, stage, baseLoadout);
+  return { solved, simRows, ...summary };
+}
+
+async function runParamOptMode() {
+  if (!WORKER_READY) return;
+  readParamInputs();
+  const stage = currentStageObj();
+  const baseLoadout = cloneLoadoutLite(LOADOUT);
+  const runsPer = parseInt(document.getElementById("optRuns").value, 10) || 200;
+  const sessionId = ++OPT_RUN_ID;
+  document.getElementById("optCombinedCard").classList.add("hidden");
+  setOptBusy(true);
+  try {
+    const out = await executeParamOptInternal(sessionId, stage, baseLoadout, runsPer, null);
+    if (!out || OPT_RUN_ID !== sessionId) return;
+    const diff = out.bestAvg - out.baseAvg;
+    document.getElementById("optModeProgress").textContent =
+      `完了：最適配分 Vo ${out.bestVec[0]} / Da ${out.bestVec[1]} / Vi ${out.bestVec[2]}（平均 ${out.bestAvg.toLocaleString()}・現在比 ${diff >= 0 ? "+" : ""}${diff.toLocaleString()}）`;
+  } catch (e) {
+    showToast("パラメータ最適化エラー: " + e.message, "error");
+  } finally {
+    if (OPT_RUN_ID === sessionId) setOptBusy(false);
+  }
+}
+
+function renderStaminaOptResult(curvePoints, holdoutRows, curSta) {
+  const wrap = document.getElementById("optStaminaResultWrap");
+  wrap.classList.remove("hidden");
+
+  const sortedCurve = [...curvePoints].sort((a, b) => a.sta - b.sta);
+  const holdBySta = new Map(holdoutRows.map(r => [r.sta, r]));
+  const curHold = holdBySta.get(curSta) || sortedCurve.find(p => p.sta === curSta);
+  const baseAvg = curHold ? curHold.avg : 0;
+
+  const rankedHold = [...holdoutRows].sort((a, b) => b.avg - a.avg);
+  const bestRow = rankedHold[0] || sortedCurve[0];
+  const threshold99 = bestRow ? bestRow.avg * 0.99 : 0;
+  // 最大平均の 99% 以上に達する最小体力（ホールドアウト検証済み候補＋スイープ全体から選定）
+  const effCandidates = [...holdoutRows].filter(r => r.avg >= threshold99).sort((a, b) => a.sta - b.sta);
+  const effRow = effCandidates[0] || bestRow;
+
+  const kBest = `sta_best_${Date.now()}`;
+  const kEff = `sta_eff_${Date.now()}`;
+  OPT_CANDIDATES_MAP[kBest] = { stamina: bestRow.sta, toastLabel: `最適体力 ${bestRow.sta}` };
+  OPT_CANDIDATES_MAP[kEff] = { stamina: effRow.sta, toastLabel: `コスパ最適体力 ${effRow.sta}` };
+
+  const diffBest = bestRow.avg - baseAvg;
+  const diffEff = effRow.avg - baseAvg;
+  const effPct = bestRow.avg > 0 ? ((effRow.avg / bestRow.avg) * 100).toFixed(2) : "100.00";
+
+  document.getElementById("optStaminaSummary").innerHTML = `
+    <div class="rounded-lg border border-emerald-300 bg-emerald-50 p-3 flex items-center justify-between gap-2">
+      <div>
+        <div class="font-bold text-emerald-900">🏆 最大スコア体力：体力 <span class="text-base num">${bestRow.sta}</span></div>
+        <div class="text-[11px] text-emerald-800 num">平均 <b>${bestRow.avg.toLocaleString()}</b>（現在体力 ${curSta} 比 <span class="${diffBest >= 0 ? "text-emerald-700" : "text-rose-600"} font-bold">${diffBest >= 0 ? "+" : ""}${diffBest.toLocaleString()}</span>）</div>
+      </div>
+      <button type="button" onclick="applyOptCandidate('${kBest}')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1.5 rounded-lg shrink-0">適用</button>
+    </div>
+    <div class="rounded-lg border border-sky-300 bg-sky-50 p-3 flex items-center justify-between gap-2">
+      <div>
+        <div class="font-bold text-sky-900">⚖ コスパ最適（99% 到達最小）：体力 <span class="text-base num">${effRow.sta}</span></div>
+        <div class="text-[11px] text-sky-800 num">平均 <b>${effRow.avg.toLocaleString()}</b>（最大の ${effPct}%・現在比 ${diffEff >= 0 ? "+" : ""}${diffEff.toLocaleString()}）</div>
+      </div>
+      <button type="button" onclick="applyOptCandidate('${kEff}')" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-2.5 py-1.5 rounded-lg shrink-0">適用</button>
+    </div>
+  `;
+
+  // 体力 vs スコア折れ線グラフ
+  if (OPT_STAMINA_CHART) OPT_STAMINA_CHART.destroy();
+  const labels = sortedCurve.map(p => String(p.sta));
+  const avgData = sortedCurve.map(p => holdBySta.get(p.sta)?.avg ?? p.avg);
+  const medData = sortedCurve.map(p => holdBySta.get(p.sta)?.median ?? p.median);
+  const ptBg = sortedCurve.map(p =>
+    p.sta === bestRow.sta ? "#e11d48" : p.sta === curSta ? "#f59e0b" : p.sta === effRow.sta ? "#0284c7" : "#10b981"
+  );
+  const ptRad = sortedCurve.map(p => (p.sta === bestRow.sta || p.sta === curSta || p.sta === effRow.sta) ? 5.5 : 2.5);
+
+  OPT_STAMINA_CHART = new Chart(document.getElementById("optStaminaChart"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "平均スコア（赤=最適 / 黄=現在 / 青=99%コスパ）",
+          data: avgData,
+          borderColor: "#10b981",
+          backgroundColor: "rgba(16,185,129,.12)",
+          pointBackgroundColor: ptBg,
+          pointBorderColor: ptBg,
+          pointRadius: ptRad,
+          tension: 0.18,
+          fill: true,
+        },
+        {
+          label: "中央値",
+          data: medData,
+          borderColor: "#0ea5e9",
+          borderDash: [4, 4],
+          pointRadius: 0,
+          tension: 0.18,
+          fill: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: true } },
+      scales: {
+        x: { title: { display: true, text: "体力" } },
+        y: { title: { display: true, text: "スコア" } },
+      },
+    },
+  });
+
+  // テーブルはホールドアウト検証済み上位＋全スイープ点を統合して平均順に並べる
+  const mergedRows = sortedCurve.map(p => {
+    const h = holdBySta.get(p.sta);
+    return { ...(h || p), verified: !!h };
+  }).sort((a, b) => b.avg - a.avg);
+
+  const tbody = mergedRows.map((r, idx) => {
+    const ck = `sr_${r.sta}_${Date.now()}`;
+    OPT_CANDIDATES_MAP[ck] = { stamina: r.sta, toastLabel: `体力 ${r.sta}` };
+    const isCur = r.sta === curSta;
+    const d = r.avg - baseAvg;
+    const dCls = d > 0 ? "text-emerald-700 font-bold" : d < 0 ? "text-rose-600" : "text-slate-500";
+    const badges = [
+      r.sta === bestRow.sta ? `<span class="ml-1 px-1 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">最適</span>` : "",
+      r.sta === effRow.sta && r.sta !== bestRow.sta ? `<span class="ml-1 px-1 rounded bg-sky-100 text-sky-700 text-[9px] font-bold">99%最小</span>` : "",
+      isCur ? `<span class="ml-1 px-1 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">現在</span>` : "",
+      r.verified ? `<span class="ml-1 px-1 rounded bg-emerald-100 text-emerald-700 text-[9px]">精密済</span>` : "",
+    ].join("");
+    return `
+      <tr class="${isCur ? "bg-amber-50 font-bold" : ""}">
+        <td class="text-center">${idx + 1}</td>
+        <td class="text-right font-bold">${r.sta}${badges}</td>
+        <td class="text-right font-bold">${r.avg.toLocaleString()}</td>
+        <td class="text-right ${dCls}">${isCur ? "-" : `${d >= 0 ? "+" : ""}${d.toLocaleString()}`}</td>
+        <td class="text-right">${r.median.toLocaleString()}</td>
+        <td class="text-right text-[11px] text-slate-600">${r.q1.toLocaleString()}〜${r.q3.toLocaleString()}</td>
+        <td class="text-center">${isCur ? "-" : `<button type="button" onclick="applyOptCandidate('${ck}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] px-2 py-0.5 rounded">適用</button>`}</td>
+      </tr>
+    `;
+  }).join("");
+  document.querySelector("#optStaminaTable tbody").innerHTML = tbody;
+  return { bestRow, effRow, baseAvg };
+}
+
+async function executeStaminaOptInternal(sessionId, stage, baseLoadout, runsPer) {
+  const curSta = Math.max(1, Math.round(baseLoadout.params[3] || 50));
+  const minSta = Math.max(1, Math.round(Number(document.getElementById("optStaMin")?.value) || 20));
+  const maxSta = Math.max(minSta, Math.round(Number(document.getElementById("optStaMax")?.value) || 75));
+  const step = Math.max(1, parseInt(document.getElementById("optStaStep")?.value, 10) || 2);
+  const refinePeak = !!document.getElementById("optStaminaRefine")?.checked;
+
+  if (maxSta - minSta > 200) {
+    showToast("体力探索の幅は 200 以内に指定してください．", "error");
+    return null;
+  }
+
+  const seed = Math.floor(Math.random() * 1e9);
+  const makeStaItem = (sta) => ({
+    key: `sta_${sta}`,
+    id: sta,
+    sta,
+    loadout: { ...cloneLoadoutLite(baseLoadout), params: [baseLoadout.params[0], baseLoadout.params[1], baseLoadout.params[2], sta] },
+  });
+
+  const staSet = new Set();
+  for (let s = minSta; s <= maxSta; s += step) staSet.add(s);
+  staSet.add(maxSta);
+  staSet.add(curSta);
+
+  const coarseItems = [...staSet].sort((a, b) => a - b).map(makeStaItem);
+  const coarseRes = await evalOptBatch(sessionId, coarseItems, stage, seed, runsPer, `体力スイープ探索（${minSta}〜${maxSta}・${step}刻み）`);
+  if (!coarseRes) return null;
+
+  const curveMap = new Map();
+  for (const r of coarseRes) curveMap.set(r.id, { sta: r.id, ...r });
+
+  // ピーク周辺を 1 刻みで精密探索（同一シードで滑らかに補間）
+  if (refinePeak && step > 1) {
+    const topPeaks = [...curveMap.values()].sort((a, b) => b.avg - a.avg).slice(0, 2);
+    const fineStas = new Set();
+    for (const pk of topPeaks) {
+      const span = Math.min(6, step * 2);
+      for (let s = Math.max(minSta, pk.sta - span); s <= Math.min(maxSta, pk.sta + span); s++) {
+        if (!curveMap.has(s)) fineStas.add(s);
+      }
+    }
+    if (fineStas.size > 0) {
+      const fineItems = [...fineStas].sort((a, b) => a - b).map(makeStaItem);
+      const fineRes = await evalOptBatch(sessionId, fineItems, stage, seed, runsPer, "ピーク周辺 1 刻み精密探索");
+      if (!fineRes) return null;
+      for (const r of fineRes) curveMap.set(r.id, { sta: r.id, ...r });
+    }
+  }
+
+  // 上位候補＋99%コスパ最小候補＋現在体力を別シードで最終ホールドアウト検証
+  const allCurve = [...curveMap.values()];
+  const sortedByAvg = [...allCurve].sort((a, b) => b.avg - a.avg);
+  const bestAvgEst = sortedByAvg[0]?.avg || 0;
+  const effEst = allCurve.filter(p => p.avg >= bestAvgEst * 0.99).sort((a, b) => a.sta - b.sta)[0];
+  const holdSet = new Set([curSta]);
+  for (const p of sortedByAvg.slice(0, 6)) holdSet.add(p.sta);
+  if (effEst) holdSet.add(effEst.sta);
+
+  const holdRuns = Math.min(1000, Math.max(500, runsPer * 2));
+  const holdSeed = (seed + 919191) >>> 0;
+  const holdItems = [...holdSet].sort((a, b) => a - b).map(makeStaItem);
+  const holdRes = await evalOptBatch(sessionId, holdItems, stage, holdSeed, holdRuns, `上位体力候補を別シード ${holdRuns} 回で最終検証`);
+  if (!holdRes) return null;
+
+  const holdRows = holdRes.map(r => ({ sta: r.id, ...r }));
+  const summary = renderStaminaOptResult(allCurve, holdRows, curSta);
+  return { ...summary, curSta, holdRuns };
+}
+
+async function runStaminaOptMode() {
+  if (!WORKER_READY) return;
+  readParamInputs();
+  const stage = currentStageObj();
+  const baseLoadout = cloneLoadoutLite(LOADOUT);
+  const runsPer = parseInt(document.getElementById("optRuns").value, 10) || 200;
+  const sessionId = ++OPT_RUN_ID;
+  document.getElementById("optCombinedCard").classList.add("hidden");
+  setOptBusy(true);
+  try {
+    const out = await executeStaminaOptInternal(sessionId, stage, baseLoadout, runsPer);
+    if (!out || OPT_RUN_ID !== sessionId) return;
+    const diff = out.bestRow.avg - out.baseAvg;
+    document.getElementById("optModeProgress").textContent =
+      `完了：最適体力 ${out.bestRow.sta}（平均 ${out.bestRow.avg.toLocaleString()}・現在比 ${diff >= 0 ? "+" : ""}${diff.toLocaleString()}）／ コスパ最適（99%到達）体力 ${out.effRow.sta}`;
+  } catch (e) {
+    showToast("体力最適化エラー: " + e.message, "error");
+  } finally {
+    if (OPT_RUN_ID === sessionId) setOptBusy(false);
+  }
+}
+
+async function runCombinedOptMode() {
+  if (!WORKER_READY) return;
+  readParamInputs();
+  const stage = currentStageObj();
+  const baseLoadout = cloneLoadoutLite(LOADOUT);
+  const runsPer = parseInt(document.getElementById("optRuns").value, 10) || 200;
+  const sessionId = ++OPT_RUN_ID;
+  const cardEl = document.getElementById("optCombinedCard");
+  cardEl.classList.add("hidden");
+  setOptBusy(true);
+  try {
+    // Step 1: 体力最適化
+    const staOut = await executeStaminaOptInternal(sessionId, stage, baseLoadout, runsPer);
+    if (!staOut || OPT_RUN_ID !== sessionId) return;
+    const bestSta = staOut.bestRow.sta;
+
+    // Step 2: 最適体力での基準スコア分布を計測し，各パラメータ最適化を実行
+    const loWithBestSta = { ...cloneLoadoutLite(baseLoadout), params: [baseLoadout.params[0], baseLoadout.params[1], baseLoadout.params[2], bestSta] };
+    const baseRuns = Math.max(200, Math.min(600, runsPer * 2));
+    const merged = await collectScoreStatsParallel(sessionId, stage, loWithBestSta, baseRuns, `最適体力 ${bestSta} での基準スコア分布を計測中`);
+    if (!merged || OPT_RUN_ID !== sessionId) return;
+
+    const paramOut = await executeParamOptInternal(sessionId, stage, loWithBestSta, runsPer, merged.scoreStats);
+    if (!paramOut || OPT_RUN_ID !== sessionId) return;
+
+    // Step 3: 現在 / 体力のみ / パラメータのみ / 両方最適 の 4 案を同一別シードで最終比較
+    const holdRuns = Math.min(1000, Math.max(500, runsPer * 2));
+    const holdSeed = Math.floor(Math.random() * 1e9);
+    const curP = baseLoadout.params;
+    const bv = paramOut.bestVec;
+    const cmpItems = [
+      { key: "cur", label: "現在の設定", params: [curP[0], curP[1], curP[2], curP[3]] },
+      { key: "sta_only", label: "体力のみ最適", params: [curP[0], curP[1], curP[2], bestSta] },
+      { key: "param_only", label: "Vo/Da/Vi のみ最適", params: [bv[0], bv[1], bv[2], curP[3]] },
+      { key: "both", label: "Vo/Da/Vi ＋ 体力 同時最適", params: [bv[0], bv[1], bv[2], bestSta] },
+    ].map(it => ({
+      ...it, id: 0, loadout: { ...cloneLoadoutLite(baseLoadout), params: it.params },
+    }));
+    const cmpRes = await evalOptBatch(sessionId, cmpItems, stage, holdSeed, holdRuns, `同時最適化の最終比較（${holdRuns}回）`);
+    if (!cmpRes || OPT_RUN_ID !== sessionId) return;
+
+    const byKey = Object.fromEntries(cmpItems.map(x => [x.key, x]));
+    const curAvg = cmpRes.find(r => r.key === "cur")?.avg ?? 0;
+    const bestFinal = [...cmpRes].sort((a, b) => b.avg - a.avg)[0];
+    const bestMeta = byKey[bestFinal.key];
+    const bestDiff = bestFinal.avg - curAvg;
+    const applyKey = `comb_${Date.now()}`;
+    OPT_CANDIDATES_MAP[applyKey] = {
+      vo: bestMeta.params[0], da: bestMeta.params[1], vi: bestMeta.params[2], stamina: bestMeta.params[3],
+      toastLabel: `Vo ${bestMeta.params[0]} / Da ${bestMeta.params[1]} / Vi ${bestMeta.params[2]} / 体力 ${bestMeta.params[3]}`,
+    };
+
+    const rowHtml = [...cmpRes].sort((a, b) => b.avg - a.avg).map(r => {
+      const m = byKey[r.key];
+      const d = r.avg - curAvg;
+      return `<div class="flex flex-wrap items-center justify-between gap-2 text-[11px] px-2 py-1 rounded ${r.key === bestFinal.key ? "bg-white border border-pink-300 font-bold" : "bg-white/60"}">
+        <span>${esc(m.label)}（Vo ${m.params[0]} / Da ${m.params[1]} / Vi ${m.params[2]} / 体力 ${m.params[3]}）</span>
+        <span class="num">平均 <b>${r.avg.toLocaleString()}</b>（${r.key === "cur" ? "基準" : `${d >= 0 ? "+" : ""}${d.toLocaleString()}`}）</span>
+      </div>`;
+    }).join("");
+
+    cardEl.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-sm font-bold text-pink-900">🚀 同時最適化 最良：Vo ${bestMeta.params[0]} / Da ${bestMeta.params[1]} / Vi ${bestMeta.params[2]} / 体力 ${bestMeta.params[3]}</div>
+          <div class="text-xs text-pink-800 num">最終検証（${holdRuns}回）平均 <b>${bestFinal.avg.toLocaleString()}</b>（現在比 <span class="${bestDiff >= 0 ? "text-emerald-700" : "text-rose-600"} font-bold">${bestDiff >= 0 ? "+" : ""}${bestDiff.toLocaleString()}</span>）</div>
+        </div>
+        <button type="button" onclick="applyOptCandidate('${applyKey}')" class="bg-pink-600 hover:bg-pink-700 text-white font-bold px-3.5 py-1.5 rounded-lg">Vo/Da/Vi＋体力をまとめて適用</button>
+      </div>
+      <div class="space-y-1">${rowHtml}</div>
+    `;
+    cardEl.classList.remove("hidden");
+    document.getElementById("optModeProgress").textContent =
+      `同時最適化完了：Vo ${bestMeta.params[0]} / Da ${bestMeta.params[1]} / Vi ${bestMeta.params[2]} / 体力 ${bestMeta.params[3]}（現在比 ${bestDiff >= 0 ? "+" : ""}${bestDiff.toLocaleString()}）`;
+  } catch (e) {
+    showToast("同時最適化エラー: " + e.message, "error");
+  } finally {
+    if (OPT_RUN_ID === sessionId) setOptBusy(false);
+  }
 }
 
 async function exportSimCsv() {
@@ -2205,7 +3378,9 @@ function toggleExploreSlot(slotVal) {
 
 function presetExploreKeys(preset) {
   const keys = [];
-  if (preset === "pitems_sub") {
+  if (preset === "empty") {
+    return allExploreSlotKeys().filter(k => isSlotEmpty(LOADOUT, k));
+  } else if (preset === "pitems_sub") {
     for (let i = 1; i < LOADOUT.pItemIds.length; i++) keys.push(`pItem:${i}`);
   } else if (preset === "mem0_sub") {
     const g = LOADOUT.skillCardIdGroups[0] || [];
@@ -2401,6 +3576,12 @@ function buildPicksFromLoadout(lo, selectedSlots) {
   });
 }
 
+function isSlotEmpty(lo, slotVal) {
+  const parts = slotVal.split(":");
+  if (parts[0] === "pItem") return !lo.pItemIds?.[Number(parts[1])];
+  return !lo.skillCardIdGroups?.[Number(parts[1])]?.[Number(parts[2])];
+}
+
 function orderSlotsForExplore(selectedSlots, baseLoadout) {
   const custCards = [];
   const plainCards = [];
@@ -2427,9 +3608,11 @@ function applySlotPickToLoadout(baseLoadout, slotVal, pick, custCaps = null, ign
     return next;
   }
   const r = Number(parts[1]), c = Number(parts[2]);
+  // 固定枠に既存の重複・Pアイドル制約違反があっても，新たに入れ替える枠で違反が増えなければ許可する
+  const baseProbCount = GK.loadout.loadoutProblems(baseLoadout).length;
   next.skillCardIdGroups[r][c] = pick.id;
   next.customizationGroups[r][c] = { ...(pick.customizations || {}) };
-  if (GK.loadout.loadoutProblems(next).length) return null;
+  if (GK.loadout.loadoutProblems(next).length > baseProbCount) return null;
 
   const hasNewCust = Object.values(pick.customizations || {}).some(v => Number(v) > 0);
   const selectedCardSlots = stealOpts?.selectedCardSlots || null;
@@ -2728,7 +3911,7 @@ async function runExplore() {
       } else if (selectedSlots.length === 1) {
         if (keepUncust) {
           const [, r, c] = sv.split(":").map(Number);
-          allowCust = slotHasCustomization(baseLoadout, r, c);
+          allowCust = isSlotEmpty(baseLoadout, sv) || slotHasCustomization(baseLoadout, r, c);
         }
       } else if (lockCustTotal) {
         allowCust = origSelectedCustCount > 0;
@@ -2833,8 +4016,10 @@ async function runExplore() {
           if (EXPLORE_RUN_ID !== sessionId) return;
           const { slotVal, cands } = slotPools[si];
           const stepSeed = (seed + pass * 100003 + si * 1009) >>> 0;
-          const stepItems = [{ key: "stay", id: 0, loadout: bestLo }];
-          const seenSig = new Set([loadoutSignature(bestLo)]);
+          // 現在が空枠のときは「空のまま維持（stay）」を除外して必ず候補カード／アイテムを埋める
+          const isEmptySlot = isSlotEmpty(bestLo, slotVal);
+          const stepItems = isEmptySlot ? [] : [{ key: "stay", id: 0, loadout: bestLo }];
+          const seenSig = new Set(isEmptySlot ? [] : [loadoutSignature(bestLo)]);
 
           cands.forEach((cand, ci) => {
             const next = applySlotPickToLoadout(bestLo, slotVal, cand, custCaps, null, stealOpts);
@@ -2844,7 +4029,7 @@ async function runExplore() {
             seenSig.add(sig);
             stepItems.push({ key: `c_${pass}_${si}_${ci}`, id: cand.id, loadout: next });
           });
-          if (stepItems.length <= 1) continue;
+          if (!stepItems.length || (!isEmptySlot && stepItems.length <= 1)) continue;
 
           const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
           let rankedRes;
@@ -2856,7 +4041,7 @@ async function runExplore() {
             if (!preRes) return;
             totalEvaluated += preRes.length;
             const topKeys = [...preRes].sort((a, b) => b.avg - a.avg).slice(0, 12).map(r => r.key);
-            if (!topKeys.includes("stay")) topKeys.unshift("stay");
+            if (!isEmptySlot && !topKeys.includes("stay")) topKeys.unshift("stay");
             const refineItems = topKeys.map(k => byKey[k]).filter(Boolean);
             rankedRes = await evalExploreBatch(
               sessionId, refineItems, stage, (stepSeed + 50000) >>> 0, runsPer,
@@ -2877,7 +4062,7 @@ async function runExplore() {
           for (const r of sortedStep.slice(0, 5)) {
             if (byKey[r.key]) recordTop(byKey[r.key].loadout, r.avg);
           }
-          const stayAvg = rankedRes.find(r => r.key === "stay")?.avg ?? -Infinity;
+          const stayAvg = isEmptySlot ? -Infinity : (rankedRes.find(r => r.key === "stay")?.avg ?? -Infinity);
           const winner = sortedStep[0];
           if (winner && winner.key !== "stay" && winner.avg > stayAvg && byKey[winner.key]) {
             bestLo = byKey[winner.key].loadout;
@@ -2911,9 +4096,15 @@ async function runExplore() {
         if (!passImproved) break;
       }
 
-      // 最良編成が必ず最上位候補に含まれるように記録
+      // 最良編成が必ず最上位候補に含まれるように記録（選択枠がすべて埋まった編成を優先）
+      const countEmptySelected = (lo) => selectedSlots.reduce((n, sv) => n + (isSlotEmpty(lo, sv) ? 1 : 0), 0);
       recordTop(bestLo, Infinity);
-      candidateLoadouts = [...topPool.values()].sort((a, b) => b.estAvg - a.estAvg);
+      candidateLoadouts = [...topPool.values()].sort((a, b) => {
+        const ea = countEmptySelected(a.loadout);
+        const eb = countEmptySelected(b.loadout);
+        if (ea !== eb) return ea - eb;
+        return b.estAvg - a.estAvg;
+      });
       summaryPrefix = `反復最適化（${actualPasses}周・カスタム再配分・${nSlots}枠）：計 ${totalEvaluated} 回評価`;
     } else if (multiAlgo === "grid") {
       // ===== 複数枠：予備絞り込み ＋ 総当たり（多枠でも OOM しない層別枝刈り生成） =====
@@ -3859,6 +5050,9 @@ function updateStageCatButtons() {
 window.addEventListener("DOMContentLoaded", async () => {
   renderSavedDropdown();
   populateWorkerOptions();
+  document.getElementById("simProfile").addEventListener("change", e => {
+    switchSimProfile(e.target.value);
+  });
   document.getElementById("workerCount").addEventListener("change", async e => {
     localStorage.setItem("gkWorkerCount", e.target.value);
     if (GK) await initWorkerPool();
@@ -3883,6 +5077,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
     pruneLoadoutForStage(false);
     populatePIdols();
+    OPT_INPUTS_INIT = false;
     renderAll();
   });
   ["csVoT", "csDaT", "csViT", "csVoC", "csDaC", "csViC"].forEach(id =>
@@ -3890,8 +5085,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   );
   ["paramVo", "paramDa", "paramVi", "paramStamina", "supportBonus", "enterPercents"].forEach(id => {
     const el = document.getElementById(id);
-    el.addEventListener("input", readParamInputs);
-    el.addEventListener("change", readParamInputs);
+    const onParamEdit = () => { readParamInputs(); updateOptCurrentBadge(); };
+    el.addEventListener("input", onParamEdit);
+    el.addEventListener("change", onParamEdit);
   });
   document.getElementById("saveNameInput").addEventListener("keydown", e => {
     if (e.key === "Enter") confirmSaveLoadout();
@@ -3903,8 +5099,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     b.addEventListener("click", () => {
       const t = b.dataset.rtab;
       document.querySelectorAll("[data-rtab]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
-      ["dist", "compare", "explore", "stats", "ai"].forEach(k => document.getElementById(`rtab-${k}`).classList.toggle("hidden", k !== t));
+      ["dist", "compare", "explore", "opt", "stats", "ai"].forEach(k => document.getElementById(`rtab-${k}`).classList.toggle("hidden", k !== t));
       if (t === "compare") renderRehearsalCompare();
+      if (t === "opt") syncOptInputsFromLoadout(!OPT_INPUTS_INIT);
       if (t === "ai") { updateCalTargetSummary(); renderAiCardSliders(); renderManualCardSelects(); }
     });
   });

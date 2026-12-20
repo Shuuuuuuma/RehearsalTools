@@ -1,6 +1,6 @@
 /* Gakumas Local Simulator WebWorker (with CalibratedStrategy support) */
 let gk = null;
-let loadedScript = false;
+let loadedEngineScript = null;
 const simulations = new Map();
 const canceledBatches = new Set();
 let queue = Promise.resolve();
@@ -36,9 +36,11 @@ function createStrategy(engine, strategyName, aiProfile) {
     constructor(eng) {
       super(eng, weights);
     }
-    getFuture(state, card) {
-      const f = super.getFuture(state, card);
+    getFuture(...args) {
+      const f = super.getFuture(...args);
       if (!f || f.score <= 0) return f;
+      const state = args[0];
+      const card = args.length >= 3 ? args[2] : args[1];
       const cid = state[S.cardMap][card]?.id;
       const m = multMap[cid];
       if (m != null) {
@@ -57,6 +59,7 @@ function createSimulationWithProfile(cfg, linkConfigs, strategyName, aiProfile) 
   const engine = new gk.engine.StageEngine(cfg, linkConfigs);
   const strategy = createStrategy(engine, strategyName, aiProfile);
   engine.strategy = strategy;
+  const listenerData = engine.listenerManager?.registerListeners ? engine.listenerManager.registerListeners() : {};
 
   let totalScore = 0;
   let averageScore = 0;
@@ -93,6 +96,7 @@ function createSimulationWithProfile(cfg, linkConfigs, strategyName, aiProfile) 
       scores,
       cardUsage,
       scoreStats,
+      listenerData,
     };
   }
 
@@ -128,12 +132,15 @@ function summarize(scores) {
 async function handle(msg) {
   const { type } = msg;
   if (type === "init") {
-    if (!loadedScript) {
-      importScripts("/gk-engine.js");
-      loadedScript = true;
+    const useUnoeins = msg.profile !== "ris" && msg.profile !== "koyoota" && msg.profile !== "sim-patch";
+    const scriptPath = useUnoeins ? "/gk-engine-unoeins.js" : "/gk-engine-ris.js";
+    if (loadedEngineScript !== scriptPath) {
+      importScripts(scriptPath);
+      loadedEngineScript = scriptPath;
     }
     simulations.clear();
-    gk = self.createGkRuntime(msg.csvMap || {});
+    const factory = useUnoeins ? self.createGkRuntimeUnoeins : self.createGkRuntimeRis;
+    gk = factory(msg.csvMap || {});
     postMessage({ type: "ready", id: msg.id });
     return;
   }
