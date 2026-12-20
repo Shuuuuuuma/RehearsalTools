@@ -444,6 +444,20 @@ impl App {
             }
 
             // ================= 画面用の小道具 =================
+            ("GET", ["api", "app", "update_check"]) => gkdata::check_app_update().map_err(|e| (502, e)).and_then(ok),
+            ("POST", ["api", "app", "self_update"]) => {
+                let res = gkdata::download_and_prepare_self_update(s(&body["download_url"])).map_err(|e| (500, e))?;
+                let app_handle = self.window.get().map(|w| w.app_handle().clone());
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(350));
+                    if let Some(h) = app_handle {
+                        h.exit(0);
+                    } else {
+                        std::process::exit(0);
+                    }
+                });
+                ok(res)
+            }
             ("POST", ["api", "window", "open"]) => self.open_sub_window(s(&body["path"])),
             ("POST", ["api", "save_text"]) => self.save_dialog(s(&body["name"]), s(&body["content"]).as_bytes()),
             ("POST", ["api", "open_url"]) => {

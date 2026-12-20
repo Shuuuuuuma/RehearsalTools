@@ -54,6 +54,7 @@ fn asset(name: &str) -> Option<(&'static str, String)> {
             "simulator.html" => include_str!("../../static/simulator.html"),
             "gk-engine.js" => include_str!("../../static/gk-engine.js"),
             "gk-worker.js" => include_str!("../../static/gk-worker.js"),
+            "app-update.js" => include_str!("../../static/app-update.js"),
             _ => return None,
         };
         Some((ct, body.to_string()))
@@ -103,6 +104,7 @@ fn serve(app: &api::App, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             "/simulator" | "/simulator.html" => "simulator.html",
             "/gk-engine.js" => "gk-engine.js",
             "/gk-worker.js" => "gk-worker.js",
+            "/app-update.js" => "app-update.js",
             _ => "",
         };
         asset(name)

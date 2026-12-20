@@ -54,6 +54,7 @@
         <span>🧮</span> コンテストシミュレーター
       </h1>
       <span id="dataBadge" class="px-2 py-0.5 rounded-full border font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">データ読込中...</span>
+      <button type="button" id="appUpdateBadge" class="hidden px-2 py-0.5 rounded-full border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold whitespace-nowrap transition-colors"></button>
       <span id="dataSummary" class="text-[11px] text-slate-500"></span>
       <span id="updateMsg" class="text-[11px] text-emerald-700 font-medium"></span>
     </div>
@@ -350,40 +351,72 @@
       <section id="rtab-explore" class="hidden card p-4 space-y-3">
         <div>
           <h3 class="text-sm font-bold text-slate-800">🔎 カード・Pアイテム入れ替え探索</h3>
-          <p class="text-[11px] text-slate-500">指定した 1 枠を候補と入れ替え，同じ乱数シードで公平に平均スコアを比較します．</p>
+          <p class="text-[11px] text-slate-500">指定した 1〜複数枠を候補と入れ替え，同じ乱数シードで公平に平均スコアを比較します．複数枠選択時はビームサーチ／予備絞り込みで実用時間に収めます．</p>
         </div>
-        <div class="flex flex-wrap items-end gap-2 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3">
-          <label class="block">
-            <span class="text-slate-600">入れ替える枠</span>
-            <select id="expSlot" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white"></select>
-          </label>
-          <label class="block">
-            <span class="text-slate-600">候補プール</span>
-            <select id="expPool" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
-              <option value="plan_upgraded">現プラン＋フリー（強化済み）</option>
-              <option value="plan_all">現プラン＋フリー（未強化含む）</option>
-              <option value="ssr_upgraded">SSR のみ（強化済み）</option>
-            </select>
-          </label>
-          <label class="block">
-            <span class="text-slate-600">カスタム探索</span>
-            <select id="expCustMode" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
-              <option value="max" selected>最大カスタム込み（推奨）</option>
-              <option value="current_only">現カードの全カスタムのみ</option>
-              <option value="all">全カード×全カスタム（網羅）</option>
-              <option value="none">カスタムなし（高速）</option>
-            </select>
-          </label>
-          <label class="block">
-            <span class="text-slate-600">候補あたり試行</span>
-            <select id="expRuns" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white num">
-              <option value="100">100 回（高速）</option>
-              <option value="200" selected>200 回（標準）</option>
-              <option value="500">500 回（高精度）</option>
-            </select>
-          </label>
-          <button id="btnExplore" onclick="runExplore()" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-4 py-1.5 rounded-lg">🔎 探索開始</button>
-          <button id="btnExploreCancel" onclick="cancelExplore()" class="hidden bg-slate-700 text-white font-bold px-3 py-1.5 rounded-lg">■ 中断</button>
+        <div class="space-y-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-slate-700">入れ替える枠（複数選択可）</span>
+                <span id="expSelCount" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">1 枠選択中</span>
+                <span id="expCustUsage" class="text-[11px] px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">カスタム枠：通常 0/4・サポカ 0/2・固有 0/2</span>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <button type="button" data-exp-preset="pitems_sub" onclick="quickSelectExploreSlots('pitems_sub')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">Pアイテム2〜4</button>
+                <button type="button" data-exp-preset="mem0_sub" onclick="quickSelectExploreSlots('mem0_sub')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">メモリー1 (2〜6)</button>
+                <button type="button" data-exp-preset="mem1_sub" onclick="quickSelectExploreSlots('mem1_sub')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">メモリー2 (2〜6)</button>
+                <button type="button" onclick="quickSelectExploreSlots('clear')" class="text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-600 transition">選択解除</button>
+              </div>
+            </div>
+            <div id="expSlotGrid" class="space-y-1.5"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 border-t border-slate-200 text-[11px] text-slate-700">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="expKeepUncust" type="checkbox" checked class="accent-sky-600">
+              <span>カスタムなしの枠は素のカードのみで探索</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="expEnforceCustCap" type="checkbox" checked class="accent-sky-600">
+              <span>カスタム上限を考慮（合計：通常 4・サポカ 2・固有 2）</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-end gap-2 pt-2 border-t border-slate-200">
+            <label class="block">
+              <span class="text-slate-600">候補プール</span>
+              <select id="expPool" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                <option value="plan_upgraded">現プラン＋フリー（強化済み）</option>
+                <option value="plan_all">現プラン＋フリー（未強化含む）</option>
+                <option value="ssr_upgraded">SSR のみ（強化済み）</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-slate-600">カスタム探索</span>
+              <select id="expCustMode" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                <option value="max" selected>最大カスタム込み（推奨）</option>
+                <option value="current_only">現カードの全カスタムのみ</option>
+                <option value="all">全カード×全カスタム（網羅）</option>
+                <option value="none">カスタムなし（高速）</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-slate-600">複数枠アルゴリズム</span>
+              <select id="expMultiAlgo" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white disabled:opacity-50">
+                <option value="beam" selected>ビームサーチ（上位5残し・高速）</option>
+                <option value="beam8">ビームサーチ（上位8残し・高精度）</option>
+                <option value="grid">予備絞り込み＋総当たり</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-slate-600">候補あたり試行</span>
+              <select id="expRuns" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white num">
+                <option value="100">100 回（高速）</option>
+                <option value="200" selected>200 回（標準）</option>
+                <option value="500">500 回（高精度）</option>
+              </select>
+            </label>
+            <button id="btnExplore" onclick="runExplore()" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-4 py-1.5 rounded-lg">🔎 探索開始</button>
+            <button id="btnExploreCancel" onclick="cancelExplore()" class="hidden bg-slate-700 text-white font-bold px-3 py-1.5 rounded-lg">■ 中断</button>
+          </div>
         </div>
         <div id="expProgress" class="hidden text-xs text-slate-600"></div>
         <div class="overflow-x-auto max-h-[420px] overflow-y-auto border border-slate-200 rounded-lg">
@@ -582,7 +615,6 @@
       </select>
       <select id="pickerRarity" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
         <option value="">全レア</option>
-        <option value="L">L</option>
         <option value="SSR">SSR</option>
         <option value="SR">SR</option>
         <option value="R">R</option>
@@ -892,7 +924,8 @@ function isEntityAllowedForStage(entity, kind, stage = currentStageObj()) {
   if (kind === "pItem") {
     if (entity.mode !== "stage" || GK.data.HIDDEN_ITEM_IDS.has(entity.id)) return false;
   } else {
-    if (entity.sourceType === "default" || entity.type === "trouble" || GK.data.HIDDEN_CARD_IDS.has(entity.id)) return false;
+    // デフォルト札・トラブル・非表示・レジェンド（L）カードは編成／探索対象から除外
+    if (entity.sourceType === "default" || entity.type === "trouble" || entity.rarity === "L" || GK.data.HIDDEN_CARD_IDS.has(entity.id)) return false;
   }
   // sourceType === "pIdol" なのに pIdolId が無いカードは試合中に生成されるトークンカードのため除外
   if (entity.sourceType === "pIdol" && !entity.pIdolId) return false;
@@ -1383,16 +1416,30 @@ function closeCustModal() {
   renderAll();
 }
 
+function maxCardCustomizations(card) {
+  const avail = (card?.availableCustomizations || [])
+    .map(cid => GK?.data?.Customizations?.getById(cid))
+    .filter(Boolean);
+  if (!avail.length) return 0;
+  const maxOpt = Math.max(...avail.map(c => c.max || 1));
+  // 学マス実機仕様：R(3択)=3回，SR(3択)=2回，SR(2択)・SSR(通常/サポカ/固有)=1回
+  if (card.rarity === "R") return Math.max(3, maxOpt);
+  if (card.rarity === "SR") return (avail.length >= 3 || maxOpt >= 2) ? 2 : 1;
+  if (card.rarity === "SSR") return Math.max(1, maxOpt);
+  return maxOpt;
+}
+
 function renderCustBody() {
   const { row, col } = CUST_CTX;
   const card = GK.data.SkillCards.getById(LOADOUT.skillCardIdGroups[row][col]);
   const cur = LOADOUT.customizationGroups[row][col] || {};
   const total = Object.values(cur).reduce((a, b) => a + (Number(b) || 0), 0);
+  const cardMax = maxCardCustomizations(card);
   const avail = (card.availableCustomizations || []).map(cid => GK.data.Customizations.getById(cid)).filter(Boolean);
   const typeNames = { effect: "効果", cost: "コスト", buff: "バフ", score: "パラメータ", genki: "元気" };
   document.getElementById("custBody").innerHTML = `
     <div class="flex items-center justify-between text-slate-500">
-      <span>合計カスタマイズ回数：<b>${total}</b> / 3</span>
+      <span>合計カスタマイズ回数：<b>${total}</b> / ${cardMax}</span>
       <span class="text-[10px]">カード上に色付き数字で表示されます</span>
     </div>
     ${avail.map(cu => {
@@ -1421,11 +1468,13 @@ function renderCustBody() {
 
 function stepCust(cid, delta, max) {
   const { row, col } = CUST_CTX;
+  const card = GK.data.SkillCards.getById(LOADOUT.skillCardIdGroups[row][col]);
+  const cardMax = maxCardCustomizations(card);
   const cur = { ...(LOADOUT.customizationGroups[row][col] || {}) };
   const total = Object.values(cur).reduce((a, b) => a + (Number(b) || 0), 0);
   const next = (cur[cid] || 0) + delta;
   if (next < 0 || next > max) return;
-  if (delta > 0 && total >= 3) return;
+  if (delta > 0 && total >= cardMax) return;
   if (next === 0) delete cur[cid];
   else cur[cid] = next;
   LOADOUT.customizationGroups[row][col] = cur;
@@ -1924,6 +1973,9 @@ function generateCardCustomizations(card, mode) {
     .filter(Boolean);
   if (!avail.length) return [{}];
 
+  const cardMax = maxCardCustomizations(card);
+  if (cardMax <= 0) return [{}];
+
   const all = [];
   const cur = {};
   const dfs = (idx, rem) => {
@@ -1940,11 +1992,11 @@ function generateCardCustomizations(card, mode) {
     }
     delete cur[cu.id];
   };
-  dfs(0, 3);
+  dfs(0, cardMax);
 
   if (mode === "all" || mode === "current_only") return all;
-  // "max": 極大構成（これ以上カスタムを足せない構成）＋素の状態
-  const maxTotal = Math.min(3, avail.reduce((a, c) => a + (c.max || 1), 0));
+  // "max": そのカードの最大カスタム回数（R=3 / SR3択=2 / SR2択・SSR=1）の構成 ＋ 素の状態
+  const maxTotal = Math.min(cardMax, avail.reduce((a, c) => a + (c.max || 1), 0));
   const picked = all.filter(c => {
     const sum = Object.values(c).reduce((a, b) => a + b, 0);
     return sum === 0 || sum === maxTotal;
@@ -1962,50 +2014,231 @@ function formatCustInlineBadges(cust) {
   ).join("")}</span>`;
 }
 
+let EXPLORE_SELECTED_SLOTS = new Set(["card:0:1"]);
+let EXPLORE_BATCH_SEQ = 0;
+let EXPLORE_ACTIVE_BATCH_ID = 0;
+const CUSTOM_CARD_LIMITS = { produce: 4, support: 2, pIdol: 2 };
+
+function slotHasCustomization(lo, r, c) {
+  const cust = lo?.customizationGroups?.[r]?.[c];
+  if (!cust) return false;
+  return Object.values(cust).some(v => Number(v) > 0);
+}
+
+function countCustomizedByCategory(lo, ignoreSlotKeys = null) {
+  const counts = { produce: 0, support: 0, pIdol: 0 };
+  (lo?.skillCardIdGroups || []).forEach((g, r) => {
+    g.forEach((id, c) => {
+      if (!id) return;
+      if (ignoreSlotKeys && ignoreSlotKeys.has(`card:${r}:${c}`)) return;
+      if (!slotHasCustomization(lo, r, c)) return;
+      const card = GK?.data?.SkillCards?.getById(id);
+      if (!card) return;
+      if (card.sourceType === "produce") counts.produce++;
+      else if (card.sourceType === "support") counts.support++;
+      else if (card.sourceType === "pIdol") counts.pIdol++;
+    });
+  });
+  return counts;
+}
+
+function exceedsCustomCap(lo, caps, ignoreSlotKeys = null) {
+  if (!caps) return false;
+  const c = countCustomizedByCategory(lo, ignoreSlotKeys);
+  return c.produce > caps.produce || c.support > caps.support || c.pIdol > caps.pIdol;
+}
+
+function allExploreSlotKeys() {
+  const keys = [];
+  for (let i = 0; i < LOADOUT.pItemIds.length; i++) keys.push(`pItem:${i}`);
+  LOADOUT.skillCardIdGroups.forEach((g, r) => {
+    g.forEach((_, c) => keys.push(`card:${r}:${c}`));
+  });
+  return keys;
+}
+
+function slotShortLabel(slotVal) {
+  const parts = slotVal.split(":");
+  if (parts[0] === "pItem") return `P枠${Number(parts[1]) + 1}`;
+  return `M${Number(parts[1]) + 1}-${Number(parts[2]) + 1}`;
+}
+
+function custKey(cust) {
+  return Object.entries(cust || {})
+    .filter(([, v]) => Number(v) > 0)
+    .sort((a, b) => Number(a[0]) - Number(b[0]))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(",");
+}
+
+function loadoutSignature(lo) {
+  const pSig = [...(lo.pItemIds || [])].map(Number).sort((a, b) => a - b).join(",");
+  const cards = [];
+  (lo.skillCardIdGroups || []).forEach((g, r) => {
+    g.forEach((id, c) => {
+      cards.push(`${Number(id) || 0}:${custKey(lo.customizationGroups?.[r]?.[c])}`);
+    });
+  });
+  cards.sort();
+  return `${pSig}|${cards.join(";")}`;
+}
+
 function updateExploreCustUi() {
-  const slotVal = document.getElementById("expSlot")?.value || "";
-  const sel = document.getElementById("expCustMode");
-  if (sel) sel.disabled = slotVal.startsWith("pItem:");
+  const selKeys = [...EXPLORE_SELECTED_SLOTS];
+  const hasCard = selKeys.some(k => k.startsWith("card:"));
+  const custSel = document.getElementById("expCustMode");
+  const custDisabled = selKeys.length > 0 && !hasCard;
+  if (custSel) custSel.disabled = custDisabled;
+  const custMode = custSel?.value || "max";
+  const keepChk = document.getElementById("expKeepUncust");
+  if (keepChk) keepChk.disabled = custDisabled || custMode === "none" || custMode === "current_only";
+  const capChk = document.getElementById("expEnforceCustCap");
+  if (capChk) capChk.disabled = custDisabled || custMode === "none";
+  const algoSel = document.getElementById("expMultiAlgo");
+  if (algoSel) algoSel.disabled = selKeys.length < 2;
+  const cntEl = document.getElementById("expSelCount");
+  if (cntEl) {
+    cntEl.textContent = `${selKeys.length} 枠選択中`;
+    cntEl.className = selKeys.length >= 2
+      ? "text-[11px] font-bold px-2 py-0.5 rounded-full bg-pink-100 text-pink-800"
+      : selKeys.length === 1
+        ? "text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800"
+        : "text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600";
+  }
+  const usageEl = document.getElementById("expCustUsage");
+  if (usageEl && GK?.data?.SkillCards) {
+    const c = countCustomizedByCategory(LOADOUT);
+    const fmt = (label, v, max) => {
+      const cls = v > max ? "text-rose-700 font-bold" : v === max ? "text-amber-700 font-bold" : "text-slate-700 font-semibold";
+      return `${label} <span class="${cls}">${v}/${max}</span>`;
+    };
+    usageEl.innerHTML = `カスタム枠：${fmt("通常", c.produce, CUSTOM_CARD_LIMITS.produce)}・${fmt("サポカ", c.support, CUSTOM_CARD_LIMITS.support)}・${fmt("固有", c.pIdol, CUSTOM_CARD_LIMITS.pIdol)}`;
+  }
+  document.querySelectorAll("[data-exp-preset]").forEach(btn => {
+    const keys = presetExploreKeys(btn.dataset.expPreset);
+    const allOn = keys.length > 0 && keys.every(k => EXPLORE_SELECTED_SLOTS.has(k));
+    btn.className = allOn
+      ? "text-[11px] px-2 py-0.5 rounded border border-sky-500 bg-sky-100 text-sky-900 font-bold transition"
+      : "text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition";
+  });
+}
+
+function toggleExploreSlot(slotVal) {
+  if (EXPLORE_SELECTED_SLOTS.has(slotVal)) EXPLORE_SELECTED_SLOTS.delete(slotVal);
+  else EXPLORE_SELECTED_SLOTS.add(slotVal);
+  renderExploreSlotOptions();
+}
+
+function presetExploreKeys(preset) {
+  const keys = [];
+  if (preset === "pitems_sub") {
+    for (let i = 1; i < LOADOUT.pItemIds.length; i++) keys.push(`pItem:${i}`);
+  } else if (preset === "mem0_sub") {
+    const g = LOADOUT.skillCardIdGroups[0] || [];
+    for (let c = 1; c < g.length; c++) keys.push(`card:0:${c}`);
+  } else if (preset === "mem1_sub") {
+    const g = LOADOUT.skillCardIdGroups[1] || [];
+    for (let c = 1; c < g.length; c++) keys.push(`card:1:${c}`);
+  }
+  return keys;
+}
+
+function quickSelectExploreSlots(preset) {
+  if (preset === "clear") {
+    EXPLORE_SELECTED_SLOTS.clear();
+    renderExploreSlotOptions();
+    return;
+  }
+  const keys = presetExploreKeys(preset);
+  const allOn = keys.length > 0 && keys.every(k => EXPLORE_SELECTED_SLOTS.has(k));
+  for (const k of keys) {
+    if (allOn) EXPLORE_SELECTED_SLOTS.delete(k);
+    else EXPLORE_SELECTED_SLOTS.add(k);
+  }
+  renderExploreSlotOptions();
 }
 
 function renderExploreSlotOptions() {
-  const sel = document.getElementById("expSlot");
-  const prev = sel.value;
-  const opts = [];
-  for (let i = 0; i < LOADOUT.pItemIds.length; i++) {
-    const it = LOADOUT.pItemIds[i] ? GK.data.PItems.getById(LOADOUT.pItemIds[i]) : null;
-    const role = i === 0 ? "固有" : "サポカ";
-    opts.push(`<option value="pItem:${i}">Pアイテム 枠${i + 1} [${role}]（現在: ${esc(it ? it.name : "空")}）</option>`);
+  const container = document.getElementById("expSlotGrid");
+  if (!container) return;
+  const valid = new Set(allExploreSlotKeys());
+  for (const k of [...EXPLORE_SELECTED_SLOTS]) {
+    if (!valid.has(k)) EXPLORE_SELECTED_SLOTS.delete(k);
   }
-  LOADOUT.skillCardIdGroups.forEach((g, r) => {
-    g.forEach((id, c) => {
-      const card = id ? GK.data.SkillCards.getById(id) : null;
-      const role = c === 0 ? "固有" : "共通・サポカ";
-      opts.push(`<option value="card:${r}:${c}">メモリー${r + 1}-枠${c + 1} [${role}]（現在: ${esc(card ? card.name : "空")}）</option>`);
-    });
+
+  const renderBtn = (key, title, sub, role, custTag = "") => {
+    const on = EXPLORE_SELECTED_SLOTS.has(key);
+    const cls = on
+      ? "bg-sky-100 border-sky-500 text-sky-900 ring-1 ring-sky-400"
+      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100";
+    return `
+      <button type="button" onclick="toggleExploreSlot('${key}')"
+        class="text-left px-2 py-1 rounded border transition text-[11px] leading-tight min-w-0 ${cls}"
+        title="${esc(title)} [${esc(role)}] 現在: ${esc(sub)}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-bold">${on ? "☑" : "☐"} ${esc(title)}</span>
+          <span class="text-[10px] opacity-80 flex items-center gap-0.5">${custTag}${esc(role)}</span>
+        </div>
+        <div class="truncate text-[10px] opacity-80 mt-0.5">${esc(sub)}</div>
+      </button>
+    `;
+  };
+
+  const rows = [];
+  const pBtns = LOADOUT.pItemIds.map((id, i) => {
+    const it = id ? GK.data.PItems.getById(id) : null;
+    return renderBtn(`pItem:${i}`, `P枠${i + 1}`, it ? it.name : "空", i === 0 ? "固有" : "サポカ");
   });
-  sel.innerHTML = opts.join("");
-  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  rows.push(`
+    <div>
+      <div class="text-[10px] font-semibold text-slate-500 mb-1">Pアイテム</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${pBtns.join("")}</div>
+    </div>
+  `);
+
+  LOADOUT.skillCardIdGroups.forEach((g, r) => {
+    const cBtns = g.map((id, c) => {
+      const card = id ? GK.data.SkillCards.getById(id) : null;
+      const hasCust = slotHasCustomization(LOADOUT, r, c);
+      const custTag = hasCust
+        ? `<span class="inline-block px-1 rounded bg-fuchsia-100 text-fuchsia-700 font-bold text-[9px]" title="カスタムあり枠">C</span>`
+        : "";
+      return renderBtn(`card:${r}:${c}`, `M${r + 1}-${c + 1}`, card ? card.name : "空", c === 0 ? "固有" : "共通", custTag);
+    });
+    rows.push(`
+      <div>
+        <div class="text-[10px] font-semibold text-slate-500 mb-1">メモリー${r + 1}</div>
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">${cBtns.join("")}</div>
+      </div>
+    `);
+  });
+
+  container.innerHTML = rows.join("");
   updateExploreCustUi();
 }
 
-async function runExplore() {
-  if (!WORKER_READY) return;
-  readParamInputs();
-  const slotVal = document.getElementById("expSlot").value;
-  const poolMode = document.getElementById("expPool").value;
-  const custMode = document.getElementById("expCustMode").value;
-  const runsPer = parseInt(document.getElementById("expRuns").value, 10) || 200;
+function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, keepUncust) {
   const parts = slotVal.split(":");
   const isItem = parts[0] === "pItem";
   const isFirstSlot = isItem ? Number(parts[1]) === 0 : Number(parts[2]) === 0;
-  const stage = currentStageObj();
-  const cfg = currentIdolStageConfig();
-  const plan = (stage.plan && stage.plan !== "free") ? stage.plan : cfg.idol.plan;
+  const out = [];
+  const seen = new Set();
 
-  let pool = [];
+  const pushCand = (id, name, cust) => {
+    const k = `${id}|${custKey(cust)}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ id, name, customizations: { ...(cust || {}) } });
+  };
+
   if (isItem) {
-    pool = GK.data.PItems.getAll().filter(x => {
+    const idx = Number(parts[1]);
+    const curId = LOADOUT.pItemIds[idx];
+    if (curId) {
+      const curEnt = GK.data.PItems.getById(curId);
+      if (curEnt) pushCand(curEnt.id, curEnt.name, {});
+    }
+    const pool = GK.data.PItems.getAll().filter(x => {
       if (!isEntityAllowedForStage(x, "pItem", stage)) return false;
       if (isFirstSlot) {
         if (x.sourceType !== "pIdol") return false;
@@ -2017,150 +2250,542 @@ async function runExplore() {
       if (poolMode === "ssr_upgraded" && (x.rarity !== "SSR" || (isFirstSlot && !x.upgraded))) return false;
       return true;
     });
-  } else if (custMode === "current_only") {
-    const r = Number(parts[1]), c = Number(parts[2]);
-    const curId = LOADOUT.skillCardIdGroups[r]?.[c];
-    const curCard = curId ? GK.data.SkillCards.getById(curId) : null;
-    if (!curCard) {
-      showToast("その枠にスキルカードが入っていません．カードを入れてから実行してください．", "error");
+    for (const ent of pool) pushCand(ent.id, ent.name, {});
+    return out;
+  }
+
+  const r = Number(parts[1]), c = Number(parts[2]);
+  const curId = LOADOUT.skillCardIdGroups[r]?.[c];
+  const curCard = curId ? GK.data.SkillCards.getById(curId) : null;
+  const curCust = LOADOUT.customizationGroups[r]?.[c] || {};
+  const slotHasCust = slotHasCustomization(LOADOUT, r, c);
+  // 「カスタムなしの枠は素のカードのみで探索」が ON かつ現在カスタム無しの枠はカスタム候補を生成しない
+  const effectiveCustMode = (custMode !== "current_only" && keepUncust && !slotHasCust) ? "none" : custMode;
+
+  if (effectiveCustMode === "current_only") {
+    if (!curCard) return [];
+    pushCand(curCard.id, curCard.name, curCust);
+    for (const cust of generateCardCustomizations(curCard, "current_only")) {
+      pushCand(curCard.id, curCard.name, cust);
+    }
+    return out;
+  }
+
+  if (curCard) pushCand(curCard.id, curCard.name, curCust);
+  const pool = GK.data.SkillCards.getAll().filter(x => {
+    if (!isEntityAllowedForStage(x, "skillCard", stage)) return false;
+    const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);
+    if (isFirstSlot) {
+      if (x.sourceType !== "pIdol") return false;
+    } else {
+      if (isSig) return false;
+    }
+    if (plan && x.plan !== plan && x.plan !== "free") return false;
+    if (poolMode === "plan_upgraded" && !x.upgraded) return false;
+    if (poolMode === "ssr_upgraded" && (!x.upgraded || x.rarity !== "SSR")) return false;
+    return true;
+  });
+  for (const ent of pool) {
+    for (const cust of generateCardCustomizations(ent, effectiveCustMode)) {
+      pushCand(ent.id, ent.name, cust);
+    }
+  }
+  return out;
+}
+
+function cloneLoadoutLite(lo) {
+  return {
+    ...lo,
+    params: [...(lo.params || [])],
+    pItemIds: [...(lo.pItemIds || [])],
+    skillCardIdGroups: (lo.skillCardIdGroups || []).map(g => [...g]),
+    customizationGroups: (lo.customizationGroups || []).map(g => g.map(c => ({ ...(c || {}) }))),
+  };
+}
+
+function applySlotPickToLoadout(baseLoadout, slotVal, pick, custCaps = null, ignoreSlotKeys = null) {
+  const parts = slotVal.split(":");
+  const next = cloneLoadoutLite(baseLoadout);
+  if (parts[0] === "pItem") {
+    const idx = Number(parts[1]);
+    if (next.pItemIds.includes(pick.id) && next.pItemIds[idx] !== pick.id) return null;
+    next.pItemIds[idx] = pick.id;
+    return next;
+  }
+  const r = Number(parts[1]), c = Number(parts[2]);
+  next.skillCardIdGroups[r][c] = pick.id;
+  next.customizationGroups[r][c] = { ...(pick.customizations || {}) };
+  if (GK.loadout.loadoutProblems(next).length) return null;
+  if (custCaps && exceedsCustomCap(next, custCaps, ignoreSlotKeys)) return null;
+  return next;
+}
+
+async function evalExploreBatch(sessionId, items, stage, seed, runsPer, label) {
+  if (EXPLORE_RUN_ID !== sessionId) return null;
+  if (!items.length) return [];
+  const prog = document.getElementById("expProgress");
+  const total = items.length;
+  // メモリ消費と WebView2 負荷を抑えるため小分けチャンクで Worker へ送信する
+  const chunkSize = Math.max(24, WORKERS.length * 4);
+  const allResults = [];
+  let completedBase = 0;
+
+  for (let offset = 0; offset < total; offset += chunkSize) {
+    if (EXPLORE_RUN_ID !== sessionId) return null;
+    const chunk = items.slice(offset, offset + chunkSize);
+    const batchRunId = ++EXPLORE_BATCH_SEQ;
+    EXPLORE_ACTIVE_BATCH_ID = batchRunId;
+    prog.textContent = `${label}：${completedBase} / ${total} 候補（${runsPer}回/候補・${WORKERS.length}並列）`;
+
+    const buckets = Array.from({ length: WORKERS.length }, () => []);
+    chunk.forEach((it, idx) => buckets[idx % WORKERS.length].push({ key: it.key, id: it.id ?? 0, loadout: it.loadout }));
+    const doneByWorker = new Array(WORKERS.length).fill(0);
+
+    const workerJobs = WORKERS.map((w, wi) => new Promise((resolve, reject) => {
+      if (!buckets[wi].length) return resolve([]);
+      const cleanup = () => {
+        w.removeEventListener("message", onMsg);
+        w.removeEventListener("error", onErr);
+        w.removeEventListener("messageerror", onErr);
+      };
+      const onErr = (ev) => {
+        cleanup();
+        reject(new Error(ev?.message || `Worker#${wi + 1} で異常終了しました`));
+      };
+      const onMsg = (ev) => {
+        const d = ev.data;
+        if (d.runId !== batchRunId) return;
+        if (d.type === "batch_progress") {
+          doneByWorker[wi] = d.done;
+          const tot = completedBase + doneByWorker.reduce((a, b) => a + b, 0);
+          prog.textContent = `${label}：${tot} / ${total} 候補（${runsPer}回/候補・${WORKERS.length}並列）`;
+        } else if (d.type === "batch_result") {
+          cleanup();
+          resolve(d.results || []);
+        } else if (d.type === "error") {
+          cleanup();
+          reject(new Error(d.message));
+        }
+      };
+      w.addEventListener("message", onMsg);
+      w.addEventListener("error", onErr);
+      w.addEventListener("messageerror", onErr);
+      w.postMessage({
+        type: "score_batch", runId: batchRunId, stage, items: buckets[wi], seed,
+        runsPerCandidate: runsPer, strategyName: "HeuristicStrategy", aiProfile: getActiveAiProfile(),
+      });
+    }));
+
+    const chunkRes = (await Promise.all(workerJobs)).flat();
+    if (EXPLORE_RUN_ID !== sessionId) return null;
+    for (const r of chunkRes) allResults.push(r);
+    completedBase += chunk.length;
+  }
+  return allResults;
+}
+
+function renderExplorePicksHtml(itemMeta) {
+  if (itemMeta.isBase) {
+    const badges = itemMeta.picks?.length === 1 ? formatCustInlineBadges(itemMeta.picks[0].customizations) : "";
+    return `【現在の編成】${badges}`;
+  }
+  const picks = itemMeta.picks || [];
+  if (picks.length <= 1) {
+    const p = picks[0];
+    if (!p) return esc(itemMeta.name || "");
+    return `${esc(p.name)}${formatCustInlineBadges(p.customizations)}`;
+  }
+  return `<div class="flex flex-wrap gap-1 items-center">${picks.map(p =>
+    `<span class="inline-flex items-center bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 text-[11px] leading-tight">` +
+    `<span class="text-slate-500 font-semibold mr-1">${esc(slotShortLabel(p.slotVal))}:</span>` +
+    `<span>${esc(p.name)}</span>${formatCustInlineBadges(p.customizations)}</span>`
+  ).join("")}</div>`;
+}
+
+async function runExplore() {
+  if (!WORKER_READY) return;
+  readParamInputs();
+  const orderedAll = allExploreSlotKeys();
+  const selectedSlots = orderedAll.filter(k => EXPLORE_SELECTED_SLOTS.has(k));
+  if (!selectedSlots.length) {
+    showToast("入れ替える枠を 1 つ以上選択してください．", "error");
+    return;
+  }
+
+  const poolMode = document.getElementById("expPool").value;
+  const custMode = document.getElementById("expCustMode").value;
+  const keepUncust = document.getElementById("expKeepUncust")?.checked ?? true;
+  const enforceCustCap = document.getElementById("expEnforceCustCap")?.checked ?? true;
+  const multiAlgo = document.getElementById("expMultiAlgo").value;
+  const runsPer = parseInt(document.getElementById("expRuns").value, 10) || 200;
+  const stage = currentStageObj();
+  const cfg = currentIdolStageConfig();
+  const plan = (stage.plan && stage.plan !== "free") ? stage.plan : cfg.idol.plan;
+
+  // 各枠の候補プールを構築
+  const slotPools = [];
+  for (const sv of selectedSlots) {
+    const cands = getSlotCandidates(sv, poolMode, custMode, stage, plan, keepUncust);
+    if (!cands.length) {
+      showToast(`${slotShortLabel(sv)} の候補がありません．カードが入っているか・条件を見直してください．`, "error");
       return;
     }
-    pool = [curCard];
-  } else {
-    pool = GK.data.SkillCards.getAll().filter(x => {
-      if (!isEntityAllowedForStage(x, "skillCard", stage)) return false;
-      const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);
-      if (isFirstSlot) {
-        if (x.sourceType !== "pIdol") return false;
-      } else {
-        if (isSig) return false;
-      }
-      if (plan && x.plan !== plan && x.plan !== "free") return false;
-      if (poolMode === "plan_upgraded" && !x.upgraded) return false;
-      if (poolMode === "ssr_upgraded" && (!x.upgraded || x.rarity !== "SSR")) return false;
-      return true;
-    });
+    slotPools.push({ slotVal: sv, cands });
   }
 
-  // 現在編成を先頭（ベースライン）として入れる
-  const curCust = !isItem ? (LOADOUT.customizationGroups[Number(parts[1])]?.[Number(parts[2])] || {}) : {};
-  const items = [{ key: "current", id: -1, name: "【現在の編成】", customizations: curCust, loadout: structuredClone(LOADOUT) }];
-  for (const ent of pool) {
-    if (isItem) {
-      const next = structuredClone(LOADOUT);
-      const idx = Number(parts[1]);
-      if (next.pItemIds.includes(ent.id) && next.pItemIds[idx] !== ent.id) continue;
-      next.pItemIds[idx] = ent.id;
-      items.push({ key: String(ent.id), id: ent.id, name: ent.name, customizations: {}, loadout: next });
-    } else {
-      const r = Number(parts[1]), c = Number(parts[2]);
-      const baseNext = structuredClone(LOADOUT);
-      baseNext.skillCardIdGroups[r][c] = ent.id;
-      baseNext.customizationGroups[r][c] = {};
-      if (GK.loadout.loadoutProblems(baseNext).length) continue;
-
-      const custList = generateCardCustomizations(ent, custMode);
-      custList.forEach((cust, ci) => {
-        const next = structuredClone(baseNext);
-        next.customizationGroups[r][c] = { ...cust };
-        const key = `${ent.id}#${ci}`;
-        items.push({ key, id: ent.id, name: ent.name, customizations: { ...cust }, loadout: next });
-      });
-    }
-  }
-  EXPLORE_ITEMS_MAP = Object.fromEntries(items.map(x => [x.key, x]));
-
-  const runId = ++EXPLORE_RUN_ID;
+  const sessionId = ++EXPLORE_RUN_ID;
   const seed = Math.floor(Math.random() * 1e9);
   document.getElementById("btnExplore").disabled = true;
   document.getElementById("btnExploreCancel").classList.remove("hidden");
   const prog = document.getElementById("expProgress");
   prog.classList.remove("hidden");
-  prog.textContent = `探索中: 0 / ${items.length} 候補...`;
 
-  const buckets = Array.from({ length: WORKERS.length }, () => []);
-  items.forEach((it, idx) => buckets[idx % WORKERS.length].push(it));
-  const doneByWorker = new Array(WORKERS.length).fill(0);
+  const baseLoadout = structuredClone(LOADOUT);
+  const selectedSet = new Set(selectedSlots);
+  const fixedCustCounts = countCustomizedByCategory(baseLoadout, selectedSet);
+  const custCaps = enforceCustCap ? {
+    produce: Math.max(CUSTOM_CARD_LIMITS.produce, fixedCustCounts.produce),
+    support: Math.max(CUSTOM_CARD_LIMITS.support, fixedCustCounts.support),
+    pIdol: Math.max(CUSTOM_CARD_LIMITS.pIdol, fixedCustCounts.pIdol),
+  } : null;
 
-  const workerJobs = WORKERS.map((w, wi) => new Promise((resolve, reject) => {
-    if (!buckets[wi].length) return resolve([]);
-    const onMsg = (ev) => {
-      const d = ev.data;
-      if (d.runId !== runId) return;
-      if (d.type === "batch_progress") {
-        doneByWorker[wi] = d.done;
-        const tot = doneByWorker.reduce((a, b) => a + b, 0);
-        prog.textContent = `探索中: ${tot} / ${items.length} 候補（${runsPer}回/候補・${WORKERS.length}並列）`;
-      } else if (d.type === "batch_result") {
-        w.removeEventListener("message", onMsg);
-        resolve(d.results || []);
-      } else if (d.type === "error") {
-        w.removeEventListener("message", onMsg);
-        reject(new Error(d.message));
-      }
-    };
-    w.addEventListener("message", onMsg);
-    w.postMessage({
-      type: "score_batch", runId, stage, items: buckets[wi], seed,
-      runsPerCandidate: runsPer, strategyName: "HeuristicStrategy", aiProfile: getActiveAiProfile(),
-    });
-  }));
+  const basePick0 = selectedSlots.length === 1 && selectedSlots[0].startsWith("card:")
+    ? [{ slotVal: selectedSlots[0], name: "【現在の編成】", customizations: LOADOUT.customizationGroups[Number(selectedSlots[0].split(":")[1])]?.[Number(selectedSlots[0].split(":")[2])] || {} }]
+    : [];
+  const baseItem = { key: "current", id: -1, isBase: true, name: "【現在の編成】", picks: basePick0, loadout: baseLoadout };
 
   try {
-    const resList = (await Promise.all(workerJobs)).flat();
-    if (EXPLORE_RUN_ID !== runId) return;
-    const nameMap = Object.fromEntries(items.map(x => [x.key, x.name]));
-    const base = resList.find(r => r.key === "current");
+    let finalItems = [];
+    let finalResults = [];
+    let summaryPrefix = "";
+
+    if (selectedSlots.length === 1) {
+      // ===== 単一枠：全候補を網羅評価 =====
+      const { slotVal, cands } = slotPools[0];
+      const seenSig = new Set();
+      finalItems.push(baseItem);
+      seenSig.add(loadoutSignature(baseLoadout));
+      cands.forEach((cand, ci) => {
+        const next = applySlotPickToLoadout(baseLoadout, slotVal, cand, custCaps, null);
+        if (!next) return;
+        const sig = loadoutSignature(next);
+        if (seenSig.has(sig)) return;
+        seenSig.add(sig);
+        finalItems.push({
+          key: `s0_${ci}`, id: cand.id, isBase: false, name: cand.name,
+          picks: [{ slotVal, name: cand.name, customizations: cand.customizations }],
+          loadout: next,
+        });
+      });
+      finalResults = await evalExploreBatch(sessionId, finalItems, stage, seed, runsPer, `探索中（${slotShortLabel(slotVal)}）`);
+      if (!finalResults) return;
+      summaryPrefix = `${slotShortLabel(slotVal)}：${finalResults.length} 候補`;
+    } else if (multiAlgo === "grid") {
+      // ===== 複数枠：予備絞り込み ＋ 総当たり（多枠でも OOM しない層別枝刈り生成） =====
+      const nSlots = slotPools.length;
+      const topK = nSlots === 2 ? 14 : nSlots === 3 ? 7 : nSlots <= 6 ? 4 : 3;
+      const screenRuns = nSlots >= 8
+        ? Math.max(20, Math.min(runsPer, Math.round(runsPer * 0.25)))
+        : Math.max(40, Math.min(runsPer, Math.round(runsPer * 0.4)));
+      const screenedPerSlot = [];
+
+      for (let si = 0; si < nSlots; si++) {
+        const { slotVal, cands } = slotPools[si];
+        const undecided = new Set(selectedSlots.filter((_, idx) => idx !== si));
+        const items = [];
+        const seenSig = new Set();
+        cands.forEach((cand, ci) => {
+          const next = applySlotPickToLoadout(baseLoadout, slotVal, cand, custCaps, undecided);
+          if (!next) return;
+          const sig = loadoutSignature(next);
+          if (seenSig.has(sig)) return;
+          seenSig.add(sig);
+          items.push({ key: `sc_${si}_${ci}`, id: cand.id, cand, loadout: next });
+        });
+        const res = await evalExploreBatch(
+          sessionId, items, stage, seed + (si + 1) * 10000, screenRuns,
+          `予備絞り込み ${si + 1}/${nSlots}（${slotShortLabel(slotVal)}）`
+        );
+        if (!res) return;
+        const itemByKey = Object.fromEntries(items.map(x => [x.key, x]));
+        const sortedRes = [...res].sort((a, b) => b.avg - a.avg);
+        const ranked = sortedRes.slice(0, topK).map((r, rank) => ({
+          cand: itemByKey[r.key].cand, rank,
+        }));
+        // カスタム上限到達時に組み合わせが枯渇しないよう，素のカード上位 2 件と現在カードも残す
+        const uncustTop = sortedRes
+          .map(r => itemByKey[r.key].cand)
+          .filter(cd => !Object.values(cd.customizations || {}).some(v => Number(v) > 0))
+          .slice(0, 2);
+        for (const uc of uncustTop) {
+          if (!ranked.some(x => x.cand === uc)) ranked.push({ cand: uc, rank: topK });
+        }
+        if (cands.length && items.some(x => x.cand === cands[0]) && !ranked.some(x => x.cand === cands[0])) {
+          ranked.push({ cand: cands[0], rank: topK });
+        }
+        screenedPerSlot.push({ slotVal, list: ranked });
+      }
+
+      // 層ごとにランク和上位 MAX_COMBOS 件のみ残して直積生成（16枠全選択でも組合せ爆発しない）
+      const MAX_COMBOS = nSlots >= 6 ? 250 : 400;
+      let layer = [{ picks: [], loadout: baseLoadout, rankSum: 0 }];
+      for (let idx = 0; idx < nSlots; idx++) {
+        if (EXPLORE_RUN_ID !== sessionId) return;
+        const { slotVal, list } = screenedPerSlot[idx];
+        prog.textContent = `組合せ生成中（層 ${idx + 1}/${nSlots}・${slotShortLabel(slotVal)}・候補 ${layer.length} 件）...`;
+        await new Promise(r => setTimeout(r, 0));
+        const undecided = idx + 1 < nSlots ? new Set(selectedSlots.slice(idx + 1)) : null;
+        const nextLayer = [];
+        const seenLayerSig = new Set();
+        for (const st of layer) {
+          for (const entry of list) {
+            const next = applySlotPickToLoadout(st.loadout, slotVal, entry.cand, custCaps, undecided);
+            if (!next) continue;
+            const sig = loadoutSignature(next);
+            if (seenLayerSig.has(sig)) continue;
+            seenLayerSig.add(sig);
+            nextLayer.push({
+              picks: [...st.picks, { slotVal, name: entry.cand.name, customizations: entry.cand.customizations }],
+              loadout: next,
+              rankSum: st.rankSum + entry.rank,
+            });
+          }
+        }
+        nextLayer.sort((a, b) => a.rankSum - b.rankSum);
+        layer = nextLayer.slice(0, MAX_COMBOS);
+        if (!layer.length) {
+          showToast(`${slotShortLabel(slotVal)} で条件を満たす組合せが作れませんでした．`, "error");
+          return;
+        }
+      }
+
+      const seenSig = new Set();
+      finalItems.push(baseItem);
+      seenSig.add(loadoutSignature(baseLoadout));
+      let idxKey = 0;
+      for (const cb of layer) {
+        if (finalItems.length >= MAX_COMBOS + 1) break;
+        const sig = loadoutSignature(cb.loadout);
+        if (seenSig.has(sig)) continue;
+        seenSig.add(sig);
+        finalItems.push({
+          key: `g_${idxKey++}`, id: 0, isBase: false,
+          name: cb.picks.map(p => p.name).join(" / "),
+          picks: cb.picks, loadout: cb.loadout,
+        });
+      }
+      finalResults = await evalExploreBatch(
+        sessionId, finalItems, stage, seed, runsPer,
+        `総当たり本評価（${nSlots} 枠）`
+      );
+      if (!finalResults) return;
+      summaryPrefix = `予備絞り込み＋総当たり（${nSlots} 枠）：最終 ${finalResults.length} 組合せ`;
+    } else {
+      // ===== 複数枠：ビームサーチ（上位 5 / 8 残し・多枠＆巨大候補時は自動事前絞り込み） =====
+      const beamWidth = multiAlgo === "beam8" ? 8 : 5;
+      const nSlots = slotPools.length;
+      const midRuns = nSlots >= 8
+        ? Math.max(20, Math.min(runsPer, Math.round(runsPer * 0.25)))
+        : nSlots >= 5
+          ? Math.max(30, Math.min(runsPer, Math.round(runsPer * 0.35)))
+          : Math.max(40, Math.min(runsPer, Math.round(runsPer * 0.5)));
+      const maxStepExpand = nSlots >= 6 ? 260 : 420;
+      let beam = [{ loadout: baseLoadout, picks: [] }];
+      let totalEvaluated = 0;
+
+      for (let si = 0; si < nSlots; si++) {
+        if (EXPLORE_RUN_ID !== sessionId) return;
+        const { slotVal, cands } = slotPools[si];
+        const isLast = si === nSlots - 1;
+        const undecided = isLast ? null : new Set(selectedSlots.slice(si + 1));
+
+        // 展開数（beam × cands）が大きくなりすぎる場合は，最良ビーム基準で有力候補に絞ってから全ビームへ展開する
+        let activeCands = cands;
+        if (beam.length > 1 && beam.length * cands.length > maxStepExpand) {
+          const preRuns = Math.max(20, Math.min(midRuns, 35));
+          const preItems = [];
+          const seenPre = new Set();
+          cands.forEach((cand, ci) => {
+            const next = applySlotPickToLoadout(beam[0].loadout, slotVal, cand, custCaps, undecided);
+            if (!next) return;
+            const sig = loadoutSignature(next);
+            if (seenPre.has(sig)) return;
+            seenPre.add(sig);
+            preItems.push({ key: `p${si}_${ci}`, id: cand.id, cand, loadout: next });
+          });
+          if (preItems.length) {
+            const preRes = await evalExploreBatch(
+              sessionId, preItems, stage, seed + (si + 1) * 30000, preRuns,
+              `ビーム探索 ${si + 1}/${nSlots} 候補絞込（${slotShortLabel(slotVal)}）`
+            );
+            if (!preRes) return;
+            totalEvaluated += preRes.length;
+            const preByKey = Object.fromEntries(preItems.map(x => [x.key, x]));
+            const sortedPre = [...preRes].sort((a, b) => b.avg - a.avg);
+            const keepN = Math.max(18, Math.floor(maxStepExpand / beam.length));
+            const picked = [];
+            const pickedSet = new Set();
+            const addPick = (cd) => {
+              if (!cd || pickedSet.has(cd)) return;
+              pickedSet.add(cd);
+              picked.push(cd);
+            };
+            for (const r of sortedPre.slice(0, keepN)) addPick(preByKey[r.key].cand);
+            // カスタム上限対策として素のカード上位 8 件と現在カードも確実に残す
+            for (const r of sortedPre) {
+              if (picked.length >= keepN + 8) break;
+              const cd = preByKey[r.key].cand;
+              if (!Object.values(cd.customizations || {}).some(v => Number(v) > 0)) addPick(cd);
+            }
+            if (cands.length) addPick(cands[0]);
+            activeCands = picked;
+          }
+        }
+
+        const stepItems = [];
+        const seenSig = new Set();
+        let kSeq = 0;
+
+        for (const state of beam) {
+          for (const cand of activeCands) {
+            const next = applySlotPickToLoadout(state.loadout, slotVal, cand, custCaps, undecided);
+            if (!next) continue;
+            const sig = loadoutSignature(next);
+            if (seenSig.has(sig)) continue;
+            seenSig.add(sig);
+            const nextPicks = [...state.picks, { slotVal, name: cand.name, customizations: cand.customizations }];
+            stepItems.push({
+              key: `b${si}_${kSeq++}`, id: cand.id, isBase: false,
+              name: nextPicks.map(p => p.name).join(" / "),
+              picks: nextPicks, loadout: next,
+            });
+          }
+        }
+        await new Promise(r => setTimeout(r, 0));
+
+        if (!stepItems.length) {
+          showToast(`${slotShortLabel(slotVal)} で条件を満たす候補がありませんでした．`, "error");
+          return;
+        }
+
+        if (!isLast) {
+          const res = await evalExploreBatch(
+            sessionId, stepItems, stage, seed + (si + 1) * 10000, midRuns,
+            `ビーム探索 ${si + 1}/${nSlots}（${slotShortLabel(slotVal)}・上位${beamWidth}残し）`
+          );
+          if (!res) return;
+          totalEvaluated += res.length;
+          const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
+          const topStates = [...res].sort((a, b) => b.avg - a.avg).slice(0, beamWidth).map(r => ({
+            loadout: byKey[r.key].loadout,
+            picks: byKey[r.key].picks,
+          }));
+          beam = topStates.length ? topStates : beam;
+        } else {
+          // 最終ステップ：候補が多い場合は一旦 midRuns で上位 40 に絞ってから full runsPer で精密比較
+          const needRefine = stepItems.length > 160 && midRuns < runsPer;
+          if (needRefine) {
+            const preRes = await evalExploreBatch(
+              sessionId, stepItems, stage, seed + 90000, midRuns,
+              `ビーム探索 ${si + 1}/${nSlots} 粗評価（${slotShortLabel(slotVal)}）`
+            );
+            if (!preRes) return;
+            totalEvaluated += preRes.length;
+            const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
+            const topItems = [...preRes].sort((a, b) => b.avg - a.avg).slice(0, 40).map(r => byKey[r.key]);
+            const seenFinal = new Set([loadoutSignature(baseLoadout)]);
+            finalItems = [baseItem];
+            for (const it of topItems) {
+              const sig = loadoutSignature(it.loadout);
+              if (seenFinal.has(sig)) continue;
+              seenFinal.add(sig);
+              finalItems.push(it);
+            }
+            finalResults = await evalExploreBatch(
+              sessionId, finalItems, stage, seed, runsPer,
+              `最終精密評価（上位 ${finalItems.length - 1} 組合せ）`
+            );
+            if (!finalResults) return;
+            totalEvaluated += finalResults.length;
+          } else {
+            const seenFinal = new Set([loadoutSignature(baseLoadout)]);
+            finalItems = [baseItem];
+            for (const it of stepItems) {
+              const sig = loadoutSignature(it.loadout);
+              if (seenFinal.has(sig)) continue;
+              seenFinal.add(sig);
+              finalItems.push(it);
+            }
+            finalResults = await evalExploreBatch(
+              sessionId, finalItems, stage, seed, runsPer,
+              `ビーム探索 ${si + 1}/${nSlots} 最終評価（${slotShortLabel(slotVal)}）`
+            );
+            if (!finalResults) return;
+            totalEvaluated += finalResults.length;
+          }
+        }
+      }
+      summaryPrefix = `ビームサーチ（上位${beamWidth}残し・${nSlots} 枠）：計 ${totalEvaluated} 回評価・最終 ${finalResults.length} 組合せ`;
+    }
+
+    if (EXPLORE_RUN_ID !== sessionId) return;
+    EXPLORE_ITEMS_MAP = Object.fromEntries(finalItems.map(x => [x.key, x]));
+    const base = finalResults.find(r => r.key === "current");
     const baseAvg = base ? base.avg : 0;
-    const sorted = [...resList].sort((a, b) => b.avg - a.avg);
+    const sorted = [...finalResults].sort((a, b) => b.avg - a.avg);
     const tbody = sorted.slice(0, 60).map((r, i) => {
-      const itemMeta = EXPLORE_ITEMS_MAP[r.key] || { name: r.key, customizations: {} };
+      const itemMeta = EXPLORE_ITEMS_MAP[r.key] || { name: r.key, isBase: false, picks: [] };
       const diff = r.avg - baseAvg;
       const diffCls = diff > 0 ? "text-emerald-700 font-bold" : diff < 0 ? "text-rose-600" : "text-slate-500";
-      const isBase = r.key === "current";
-      const badges = formatCustInlineBadges(itemMeta.customizations);
+      const isBase = itemMeta.isBase || r.key === "current";
       return `
         <tr class="${isBase ? "bg-amber-50 font-bold" : ""}">
           <td class="text-center">${i + 1}</td>
-          <td class="text-left">${esc(itemMeta.name)}${badges}</td>
+          <td class="text-left">${renderExplorePicksHtml(itemMeta)}</td>
           <td class="text-right font-bold">${r.avg.toLocaleString()}</td>
           <td class="text-right ${diffCls}">${isBase ? "-" : `${diff >= 0 ? "+" : ""}${diff.toLocaleString()}`}</td>
           <td class="text-right">${r.median.toLocaleString()}</td>
           <td class="text-center">
-            ${isBase ? "-" : `<button onclick="applyExplorePick('${slotVal}', '${esc(r.key)}')" class="bg-pink-600 hover:bg-pink-700 text-white text-[11px] px-2 py-0.5 rounded">採用</button>`}
+            ${isBase ? "-" : `<button onclick="applyExplorePick('${esc(r.key)}')" class="bg-pink-600 hover:bg-pink-700 text-white text-[11px] px-2 py-0.5 rounded">採用</button>`}
           </td>
         </tr>
       `;
     }).join("");
     document.querySelector("#expTable tbody").innerHTML = tbody;
-    prog.textContent = `完了：${sorted.length} 候補を評価しました（上位 60 件を表示）`;
+    prog.textContent = `完了：${summaryPrefix}（上位 ${Math.min(60, sorted.length)} 件を表示）`;
   } catch (e) {
     showToast("探索エラー: " + e.message, "error");
   } finally {
-    document.getElementById("btnExplore").disabled = false;
-    document.getElementById("btnExploreCancel").classList.add("hidden");
+    if (EXPLORE_RUN_ID === sessionId) {
+      document.getElementById("btnExplore").disabled = false;
+      document.getElementById("btnExploreCancel").classList.add("hidden");
+    }
   }
 }
 
 function cancelExplore() {
-  const id = EXPLORE_RUN_ID;
+  const batchId = EXPLORE_ACTIVE_BATCH_ID;
   EXPLORE_RUN_ID++;
-  for (const w of WORKERS) w.postMessage({ type: "sim_cancel", runId: id });
+  if (batchId) {
+    for (const w of WORKERS) w.postMessage({ type: "sim_cancel", runId: batchId });
+  }
+  document.getElementById("btnExplore").disabled = false;
+  document.getElementById("btnExploreCancel").classList.add("hidden");
+  const prog = document.getElementById("expProgress");
+  if (prog) prog.textContent = "探索を中断しました．";
 }
 
-function applyExplorePick(slotVal, itemKey) {
+function applyExplorePick(itemKey) {
   const meta = EXPLORE_ITEMS_MAP[itemKey];
-  if (!meta) return;
-  const parts = slotVal.split(":");
-  if (parts[0] === "pItem") {
-    LOADOUT.pItemIds[Number(parts[1])] = meta.id;
-  } else {
-    const r = Number(parts[1]), c = Number(parts[2]);
-    LOADOUT.skillCardIdGroups[r][c] = meta.id;
-    LOADOUT.customizationGroups[r][c] = { ...(meta.customizations || {}) };
-  }
+  if (!meta?.loadout) return;
+  LOADOUT.pItemIds = [...meta.loadout.pItemIds];
+  LOADOUT.skillCardIdGroups = structuredClone(meta.loadout.skillCardIdGroups);
+  LOADOUT.customizationGroups = structuredClone(meta.loadout.customizationGroups);
   renderAll();
-  showToast(`「${meta.name}」を採用しました．`, "ok");
+  const label = (meta.picks || []).length > 1
+    ? `${meta.picks.length} 枠の組合せ`
+    : `「${meta.name}」`;
+  showToast(`${label}を採用しました．`, "ok");
 }
 
 // ================= カード統計 ＆ サンプルログ =================
@@ -2907,7 +3532,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   ["pickerSearch", "pickerPlan", "pickerSource", "pickerRarity", "pickerUpgraded"].forEach(id =>
     document.getElementById(id).addEventListener("input", renderPickerGrid)
   );
-  document.getElementById("expSlot").addEventListener("change", updateExploreCustUi);
+  document.getElementById("expCustMode").addEventListener("change", updateExploreCustUi);
   document.getElementById("cmpSource").addEventListener("change", async () => { await reloadRehearsalCompare(); updateCalTargetSummary(); });
   document.getElementById("cmpStage").addEventListener("change", () => { renderRehearsalCompare(); updateCalTargetSummary(); });
   document.getElementById("cmpSlot").addEventListener("change", () => { renderRehearsalCompare(); updateCalTargetSummary(); });
@@ -2923,5 +3548,6 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 });
 </script>
+<script src="/app-update.js"></script>
 </body>
 </html>

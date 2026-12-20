@@ -210,6 +210,11 @@ async function handle(msg) {
 }
 
 self.addEventListener("message", ({ data }) => {
+  if (data?.type === "sim_cancel") {
+    simulations.delete(data.runId);
+    canceledBatches.add(data.runId);
+    return;
+  }
   queue = queue.then(() =>
     handle(data).catch((err) => {
       simulations.delete(data?.runId);

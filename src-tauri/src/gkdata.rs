@@ -25,6 +25,7 @@ use crate::paths;
 
 /// 同梱 CSV を取得した時点の gakumas-tools コミット SHA．
 pub const BUNDLED_COMMIT: &str = "be37b035f5e59be5b47a183bbebc55684c3367af";
+const APP_REPO: &str = "Shuuuuuuma/RehearsalTools";
 
 /// 管理対象の全 CSV ファイル名（gakumas-data/csv/ に対応）．
 pub const CSV_FILES: &[&str] = &[
@@ -146,8 +147,12 @@ pub fn csv_bundle() -> Value {
 
 /// Windows 標準 WinHTTP を使って HTTPS GET を行う（追加クレート不要）．
 fn https_get(host: &str, path: &str, accept: Option<&str>) -> Result<(u16, Vec<u8>), String> {
+    https_get_with_timeout(host, path, accept, 25_000)
+}
+
+fn https_get_with_timeout(host: &str, path: &str, accept: Option<&str>, recv_timeout_ms: i32) -> Result<(u16, Vec<u8>), String> {
     let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
-    let ua = wide("GakumasRehearsalTool/2.0");
+    let ua = wide(concat!("GakumasRehearsalTool/", env!("CARGO_PKG_VERSION")));
     let host_w = wide(host);
     let method_w = wide("GET");
     let path_w = wide(path);
@@ -179,7 +184,7 @@ fn https_get(host: &str, path: &str, accept: Option<&str>) -> Result<(u16, Vec<u
         if session.0.is_null() {
             return Err("WinHttpOpen に失敗しました".into());
         }
-        let _ = WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 25_000);
+        let _ = WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, recv_timeout_ms);
 
         let conn = Handle(WinHttpConnect(session.0, PCWSTR(host_w.as_ptr()), 443, 0));
         if conn.0.is_null() {
@@ -436,6 +441,115 @@ pub fn save_ai_profiles(profiles: &Value) -> Result<(), String> {
     fs::write(ai_profiles_path(), text).map_err(|e| e.to_string())
 }
 
+/// `"v2.2.0"` や `"2.2.0"` 形式のバージョン文字列を `(major, minor, patch)` に分解する．
+pub fn parse_semver(tag: &str) -> Option<(u64, u64, u64)> {
+    let s = tag.trim().trim_start_matches(['v', 'V']);
+    let core = s.split(['-', '+']).next()?;
+    let mut it = core.split('.');
+    let major = it.next()?.parse().ok()?;
+    let minor = it.next().unwrap_or("0").parse().ok()?;
+    let patch = it.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
+/// `latest` が `current` より新しいバージョンなら true を返す．
+pub fn is_newer_version(current: &str, latest: &str) -> bool {
+    match (parse_semver(current), parse_semver(latest)) {
+        (Some(c), Some(l)) => l > c,
+        _ => false,
+    }
+}
+
+/// GitHub Releases の最新版を確認し，現在の exe より新しい版があるか返す．
+pub fn check_app_update() -> Result<Value, String> {
+    let current = env!("CARGO_PKG_VERSION");
+    let path = format!("/repos/{APP_REPO}/releases/latest");
+    let (code, body) = https_get("api.github.com", &path, Some("application/vnd.github+json"))?;
+    if code != 200 {
+        return Err(format!("リリース情報を取得できませんでした（HTTP {code}）"));
+    }
+    let rel: Value = serde_json::from_slice(&body).map_err(|e| format!("JSON 解析エラー: {e}"))?;
+    let latest = rel["tag_name"].as_str().unwrap_or("").to_string();
+    let release_url = rel["html_url"]
+        .as_str()
+        .map(String::from)
+        .unwrap_or_else(|| format!("https://github.com/{APP_REPO}/releases/latest"));
+    let download_url = rel["assets"]
+        .as_array()
+        .and_then(|arr| {
+            arr.iter()
+                .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(".exe")))
+                .and_then(|a| a["browser_download_url"].as_str())
+        })
+        .map(String::from)
+        .unwrap_or_else(|| format!("https://github.com/{APP_REPO}/releases/latest/download/GakumasRehearsalTool.exe"));
+    let notes = rel["body"].as_str().unwrap_or("").to_string();
+    let published_at = rel["published_at"].as_str().unwrap_or("").to_string();
+    let has_update = is_newer_version(current, &latest);
+
+    Ok(json!({
+        "current": current,
+        "latest": latest,
+        "has_update": has_update,
+        "release_url": release_url,
+        "download_url": download_url,
+        "notes": notes,
+        "published_at": published_at,
+        "can_self_update": !cfg!(debug_assertions),
+    }))
+}
+
+/// 最新 exe をダウンロードし，現プロセス終了後に差し替えて再起動するスクリプトを起動する（リリース版のみ）．
+pub fn download_and_prepare_self_update(download_url: &str) -> Result<Value, String> {
+    if cfg!(debug_assertions) {
+        return Err("開発起動（cargo run）中は自動差し替えできません．リリースページから確認してください．".into());
+    }
+    let prefix = format!("https://github.com/{APP_REPO}/releases/");
+    if !download_url.starts_with(&prefix) {
+        return Err("許可されていないダウンロード URL です".into());
+    }
+    let path = &download_url["https://github.com".len()..];
+    let (code, bytes) = https_get_with_timeout("github.com", path, Some("application/octet-stream"), 120_000)?;
+    if code != 200 {
+        return Err(format!("最新 exe のダウンロードに失敗しました（HTTP {code}）"));
+    }
+    if bytes.len() < 1_000_000 || !bytes.starts_with(b"MZ") {
+        return Err("ダウンロードしたファイルが有効な Windows 実行ファイルではありません".into());
+    }
+
+    let cur_exe = std::env::current_exe().map_err(|e| format!("実行ファイルパス取得エラー: {e}"))?;
+    let new_exe = cur_exe.with_extension("exe.new");
+    let old_exe = cur_exe.with_extension("exe.old");
+    fs::write(&new_exe, &bytes).map_err(|e| format!("一時ファイルの保存に失敗しました: {e}"))?;
+
+    let pid = std::process::id();
+    let esc_ps = |p: &std::path::Path| p.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "Wait-Process -Id {pid} -Timeout 15 -ErrorAction SilentlyContinue; \
+         Start-Sleep -Milliseconds 400; \
+         $cur = '{cur}'; $new = '{new}'; $old = '{old}'; \
+         Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue; \
+         Move-Item -LiteralPath $cur -Destination $old -Force; \
+         Move-Item -LiteralPath $new -Destination $cur -Force; \
+         Start-Process -FilePath $cur; \
+         Start-Sleep -Seconds 2; \
+         Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue",
+        cur = esc_ps(&cur_exe),
+        new = esc_ps(&new_exe),
+        old = esc_ps(&old_exe),
+    );
+
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::process::Command::new("powershell")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("更新スクリプトの起動に失敗しました: {e}"))?;
+
+    Ok(json!({ "ok": true, "restarting": true }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,5 +573,15 @@ mod tests {
         assert!(!valid_filename("a/b.png"));
         assert!(!valid_filename("123.jpg"));
         assert!(!valid_filename(""));
+    }
+
+    #[test]
+    fn semver_comparison_works() {
+        assert!(is_newer_version("2.1.0", "v2.2.0"));
+        assert!(is_newer_version("2.2.0", "v2.2.1"));
+        assert!(is_newer_version("2.9.0", "v2.10.0"));
+        assert!(!is_newer_version("2.2.0", "v2.2.0"));
+        assert!(!is_newer_version("2.2.0", "v2.1.9"));
+        assert!(!is_newer_version("2.2.0", ""));
     }
 }

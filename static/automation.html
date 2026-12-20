@@ -45,6 +45,7 @@
     </div>
     <div id="envBadges" class="flex flex-wrap gap-1.5 items-center text-xs"></div>
     <div class="flex items-center gap-2.5 text-xs">
+      <button type="button" id="appUpdateBadge" class="hidden px-2 py-0.5 rounded-full border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold whitespace-nowrap transition-colors"></button>
       <a href="/simulator" class="font-bold text-indigo-700 hover:underline">🧮 シミュレーターへ →</a>
       <button onclick="fetch('/api/window/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:'/simulator'})})" class="border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-md font-semibold" title="シミュレーターを別ウィンドウで横に並べて開きます">🪟 別窓</button>
       <a href="/" class="text-pink-700 hover:underline">📊 集計ダッシュボードへ →</a>
@@ -855,5 +856,6 @@ setInterval(loadEnv, 5000);
 poll(); setInterval(poll, 1000);
 loadConfig();
 </script>
+<script src="/app-update.js"></script>
 </body>
 </html>
