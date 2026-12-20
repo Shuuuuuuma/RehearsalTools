@@ -392,6 +392,19 @@
               <span>複数枠：元のカスタム総数以内に制限</span>
             </label>
           </div>
+          <div class="space-y-1.5 pt-1.5 border-t border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-slate-700">🚫 探索除外（禁止カード・Pアイテム）</span>
+                <span id="expBanCount" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-semibold">除外なし</span>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <button type="button" onclick="openBanModal('skillCard')" class="text-[11px] px-2.5 py-0.5 rounded border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 font-semibold transition">🚫 禁止カード・アイテムを指定</button>
+                <button type="button" id="btnExpBanClear" onclick="clearExploreBans('all')" class="hidden text-[11px] px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-600 transition">除外を全解除</button>
+              </div>
+            </div>
+            <div id="expBanChips" class="hidden flex flex-wrap gap-1 max-h-[84px] overflow-y-auto"></div>
+          </div>
           <div class="flex flex-wrap items-end gap-2 pt-2 border-t border-slate-200">
             <label class="block">
               <span class="text-slate-600">候補プール</span>
@@ -846,6 +859,56 @@
     <div class="flex justify-end gap-2 pt-2 border-t text-xs">
       <button onclick="closeAiSaveModal()" class="border border-slate-300 px-3 py-1.5 rounded-lg hover:bg-slate-50">キャンセル</button>
       <button onclick="confirmSaveAiProfile()" class="bg-violet-600 hover:bg-violet-700 text-white font-bold px-4 py-1.5 rounded-lg">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 探索除外（禁止カード・Pアイテム）モーダル -->
+<div id="banModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50" onclick="if (event.target === this) closeBanModal()">
+  <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-xl">
+    <div class="p-3 border-b flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <h3 class="text-sm font-bold text-slate-800">🚫 探索除外（禁止カード・Pアイテム）</h3>
+        <div class="flex gap-1 text-xs">
+          <button type="button" id="banTabCard" onclick="setBanModalKind('skillCard')" class="sub-tab px-2.5 py-1 rounded border font-semibold" aria-selected="true">🃏 スキルカード</button>
+          <button type="button" id="banTabItem" onclick="setBanModalKind('pItem')" class="sub-tab px-2.5 py-1 rounded border font-semibold" aria-selected="false">🎒 Pアイテム</button>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="banModalSummary" class="text-[11px] text-rose-700 font-bold"></span>
+        <button type="button" onclick="closeBanModal()" class="text-slate-400 hover:text-slate-700 text-lg px-1">✕</button>
+      </div>
+    </div>
+    <div class="p-2.5 border-b bg-slate-50 space-y-2 text-xs">
+      <div class="flex flex-wrap gap-2 items-center">
+        <input id="banSearch" type="text" placeholder="名前・効果で検索..." oninput="renderBanModalGrid()" class="flex-1 min-w-[160px] border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+        <select id="banSource" onchange="renderBanModalGrid()" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+          <option value="common">サポカ・共通（固有以外）</option>
+          <option value="support">サポカのみ</option>
+          <option value="pIdol">Pアイドル固有のみ</option>
+          <option value="">すべて</option>
+        </select>
+        <button type="button" onclick="clearExploreBans(BAN_MODAL_KIND)" class="border border-rose-200 text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg">この種別の除外を全解除</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="banPairUpgraded" type="checkbox" checked class="accent-rose-600">
+          <span>同名の未強化・強化済(+)をまとめて切替</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="banStageOnly" type="checkbox" checked onchange="renderBanModalGrid()" class="accent-rose-600">
+          <span>現ステージ・プランで使える候補のみ表示</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="banOnlyBanned" type="checkbox" onchange="renderBanModalGrid()" class="accent-rose-600">
+          <span>除外中のみ表示</span>
+        </label>
+      </div>
+    </div>
+    <div id="banGrid" class="p-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+    <div class="p-2.5 border-t bg-slate-50 flex items-center justify-between text-xs">
+      <span class="text-[11px] text-slate-500">クリックで除外 ON / OFF（設定は自動保存されます）</span>
+      <button type="button" onclick="closeBanModal()" class="bg-pink-600 hover:bg-pink-700 text-white font-bold px-4 py-1.5 rounded-lg">閉じる</button>
     </div>
   </div>
 </div>
@@ -3264,6 +3327,269 @@ let EXPLORE_BATCH_SEQ = 0;
 let EXPLORE_ACTIVE_BATCH_ID = 0;
 const CUSTOM_CARD_LIMITS = { produce: 4, support: 2, pIdol: 2 };
 
+function loadStoredIntSet(key) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(key) || "[]");
+    return new Set((Array.isArray(arr) ? arr : []).map(Number).filter(n => Number.isInteger(n) && n > 0));
+  } catch {
+    return new Set();
+  }
+}
+const EXPLORE_BANNED_CARDS = loadStoredIntSet("gkExploreBannedCards");
+const EXPLORE_BANNED_ITEMS = loadStoredIntSet("gkExploreBannedItems");
+let BAN_MODAL_KIND = "skillCard";
+
+function saveExploreBans() {
+  try {
+    localStorage.setItem("gkExploreBannedCards", JSON.stringify([...EXPLORE_BANNED_CARDS]));
+    localStorage.setItem("gkExploreBannedItems", JSON.stringify([...EXPLORE_BANNED_ITEMS]));
+  } catch {}
+}
+
+function entityPairKey(x) {
+  return `${x.sourceType || ""}|${x.pIdolId || 0}|${x.plan || ""}|${String(x.name || "").replace(/\++$/, "")}`;
+}
+
+function isEntityBanned(kind, id) {
+  if (!id) return false;
+  return kind === "pItem" ? EXPLORE_BANNED_ITEMS.has(Number(id)) : EXPLORE_BANNED_CARDS.has(Number(id));
+}
+
+function isSlotBanned(lo, slotVal) {
+  const parts = slotVal.split(":");
+  if (parts[0] === "pItem") {
+    const id = lo.pItemIds?.[Number(parts[1])];
+    return !!id && EXPLORE_BANNED_ITEMS.has(Number(id));
+  }
+  const id = lo.skillCardIdGroups?.[Number(parts[1])]?.[Number(parts[2])];
+  return !!id && EXPLORE_BANNED_CARDS.has(Number(id));
+}
+
+function toggleBanEntity(kind, id, { pairUpgraded = null, forceBan = null, silent = false } = {}) {
+  if (!GK || !id) return;
+  const numId = Number(id);
+  const all = kind === "pItem" ? GK.data.PItems.getAll() : GK.data.SkillCards.getAll();
+  const ent = kind === "pItem" ? GK.data.PItems.getById(numId) : GK.data.SkillCards.getById(numId);
+  const targetSet = kind === "pItem" ? EXPLORE_BANNED_ITEMS : EXPLORE_BANNED_CARDS;
+  const usePair = pairUpgraded != null ? pairUpgraded : (document.getElementById("banPairUpgraded")?.checked ?? true);
+  const ids = (ent && usePair)
+    ? all.filter(x => entityPairKey(x) === entityPairKey(ent)).map(x => x.id)
+    : [numId];
+  const willBan = forceBan != null ? forceBan : !targetSet.has(numId);
+  for (const tid of ids) {
+    if (willBan) targetSet.add(tid);
+    else targetSet.delete(tid);
+  }
+  saveExploreBans();
+  renderExploreBanBar();
+  renderExploreSlotOptions();
+  const bm = document.getElementById("banModal");
+  if (bm && !bm.classList.contains("hidden")) renderBanModalGrid();
+  if (!silent && ent) {
+    const baseName = String(ent.name || "").replace(/\++$/, "");
+    const label = ids.length > 1 ? `「${baseName}（未強化/+）」` : `「${ent.name}」`;
+    showToast(willBan ? `${label} を探索除外リストに追加しました．` : `${label} の探索除外を解除しました．`, "ok");
+  }
+}
+
+function quickBanFromExplore(kind, id) {
+  if (!id) return;
+  toggleBanEntity(kind, id, { pairUpgraded: true, forceBan: true });
+  // 既に表示中の探索結果テーブル内でも除外済み表示を即時反映
+  document.querySelectorAll(`[data-exp-ent="${kind}:${id}"]`).forEach(el => {
+    el.classList.add("line-through", "text-rose-500", "opacity-75");
+  });
+}
+
+function clearExploreBans(kind = "all") {
+  if (kind === "all" || kind === "skillCard") EXPLORE_BANNED_CARDS.clear();
+  if (kind === "all" || kind === "pItem") EXPLORE_BANNED_ITEMS.clear();
+  saveExploreBans();
+  renderExploreBanBar();
+  renderExploreSlotOptions();
+  const bm = document.getElementById("banModal");
+  if (bm && !bm.classList.contains("hidden")) renderBanModalGrid();
+  showToast(kind === "all" ? "探索除外をすべて解除しました．" : `${kind === "pItem" ? "Pアイテム" : "スキルカード"}の除外を解除しました．`, "ok");
+}
+
+function renderExploreBanBar() {
+  const cntEl = document.getElementById("expBanCount");
+  const chipsEl = document.getElementById("expBanChips");
+  const clearBtn = document.getElementById("btnExpBanClear");
+  if (!cntEl || !chipsEl || !GK) return;
+
+  const groupChips = (kind, idSet) => {
+    const grouped = new Map();
+    for (const id of idSet) {
+      const ent = kind === "pItem" ? GK.data.PItems.getById(id) : GK.data.SkillCards.getById(id);
+      if (!ent) continue;
+      const pk = entityPairKey(ent);
+      if (!grouped.has(pk)) grouped.set(pk, { kind, ids: [], names: [], repId: id, baseName: String(ent.name || "").replace(/\++$/, "") });
+      const g = grouped.get(pk);
+      g.ids.push(id);
+      g.names.push(ent.name);
+    }
+    return [...grouped.values()];
+  };
+
+  const cardGroups = groupChips("skillCard", EXPLORE_BANNED_CARDS);
+  const itemGroups = groupChips("pItem", EXPLORE_BANNED_ITEMS);
+  const totalGroups = cardGroups.length + itemGroups.length;
+
+  if (!totalGroups) {
+    cntEl.textContent = "除外なし";
+    cntEl.className = "text-[11px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-semibold";
+    chipsEl.classList.add("hidden");
+    chipsEl.innerHTML = "";
+    if (clearBtn) clearBtn.classList.add("hidden");
+    return;
+  }
+
+  const parts = [];
+  if (cardGroups.length) parts.push(`カード ${cardGroups.length} 種`);
+  if (itemGroups.length) parts.push(`Pアイテム ${itemGroups.length} 種`);
+  cntEl.textContent = `${parts.join("・")} 除外中`;
+  cntEl.className = "text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold";
+  if (clearBtn) clearBtn.classList.remove("hidden");
+
+  const chipHtml = [...cardGroups, ...itemGroups].map(g => {
+    const label = g.ids.length > 1 ? `${g.baseName} (+含)` : g.names[0];
+    const tag = g.kind === "pItem" ? "🎒" : "🃏";
+    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-900 text-[11px]">` +
+      `<span>${tag} ${esc(label)}</span>` +
+      `<button type="button" onclick="toggleBanEntity('${g.kind}', ${g.repId}, { pairUpgraded: ${g.ids.length > 1}, forceBan: false })" class="text-rose-500 hover:text-rose-800 font-bold leading-none" title="除外を解除">✕</button>` +
+      `</span>`;
+  }).join("");
+  chipsEl.innerHTML = chipHtml;
+  chipsEl.classList.remove("hidden");
+}
+
+function openBanModal(kind = "skillCard") {
+  BAN_MODAL_KIND = kind === "pItem" ? "pItem" : "skillCard";
+  const m = document.getElementById("banModal");
+  if (!m) return;
+  document.getElementById("banSearch").value = "";
+  setBanModalKind(BAN_MODAL_KIND);
+  m.classList.remove("hidden");
+  m.classList.add("flex");
+  setTimeout(() => document.getElementById("banSearch")?.focus(), 30);
+}
+
+function closeBanModal() {
+  const m = document.getElementById("banModal");
+  if (!m) return;
+  m.classList.add("hidden");
+  m.classList.remove("flex");
+}
+
+function setBanModalKind(kind) {
+  BAN_MODAL_KIND = kind === "pItem" ? "pItem" : "skillCard";
+  document.getElementById("banTabCard")?.setAttribute("aria-selected", BAN_MODAL_KIND === "skillCard" ? "true" : "false");
+  document.getElementById("banTabItem")?.setAttribute("aria-selected", BAN_MODAL_KIND === "pItem" ? "true" : "false");
+  const srcSel = document.getElementById("banSource");
+  if (srcSel) srcSel.value = BAN_MODAL_KIND === "pItem" ? "support" : "common";
+  renderBanModalGrid();
+}
+
+function renderBanModalGrid() {
+  if (!GK) return;
+  const isItem = BAN_MODAL_KIND === "pItem";
+  const q = (document.getElementById("banSearch")?.value || "").trim().toLowerCase();
+  const source = document.getElementById("banSource")?.value ?? "";
+  const stageOnly = document.getElementById("banStageOnly")?.checked ?? true;
+  const onlyBanned = document.getElementById("banOnlyBanned")?.checked ?? false;
+  const stage = currentStageObj();
+  const idolId = SELECTED_IDOL_ID || currentIdolStageConfig().idol.idolId || 1;
+  const targetSet = isItem ? EXPLORE_BANNED_ITEMS : EXPLORE_BANNED_CARDS;
+
+  const sumEl = document.getElementById("banModalSummary");
+  if (sumEl) sumEl.textContent = `カード ${EXPLORE_BANNED_CARDS.size} 件 / Pアイテム ${EXPLORE_BANNED_ITEMS.size} 件 除外中`;
+
+  let list = (isItem ? GK.data.PItems.getAll() : GK.data.SkillCards.getAll()).filter(x => {
+    if (stageOnly) {
+      if (!isEntityAllowedForStage(x, BAN_MODAL_KIND, stage)) return false;
+    } else {
+      if (isItem) {
+        if (x.mode !== "stage" || GK.data.HIDDEN_ITEM_IDS.has(x.id)) return false;
+      } else {
+        if (x.sourceType === "default" || x.type === "trouble" || x.rarity === "L" || GK.data.HIDDEN_CARD_IDS.has(x.id)) return false;
+      }
+      if (x.sourceType === "pIdol" && !x.pIdolId) return false;
+      if (x.pIdolId && GK.data.HIDDEN_P_IDOL_IDS.has(x.pIdolId)) return false;
+    }
+    if (onlyBanned && !targetSet.has(x.id)) return false;
+    const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);
+    if (source === "pIdol" && !isSig) return false;
+    if (source === "support" && x.sourceType !== "support") return false;
+    if (source === "common" && isSig) return false;
+    if (q) {
+      const desc = GK.data.Descriptions.get(x) || "";
+      if (!String(x.name || "").toLowerCase().includes(q) && !desc.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
+  const groupMinId = new Map();
+  for (const x of list) {
+    const k = entityPairKey(x);
+    const prev = groupMinId.get(k);
+    if (prev == null || x.id < prev) groupMinId.set(k, x.id);
+  }
+  const rarityRank = { N: 0, R: 1, SR: 2, SSR: 3, L: 4 };
+  const orderRank = (x) => {
+    const rr = rarityRank[x.rarity] ?? 9;
+    if (isItem) {
+      const sr = x.sourceType === "pIdol" || entityIdolId(x) ? 0 : x.sourceType === "support" ? 1 : 2;
+      return sr * 10 + rr;
+    }
+    if (x.sourceType === "pIdol") return rr;
+    if (x.sourceType === "produce") return x.rarity === "L" ? 30 : 10 + rr;
+    if (x.sourceType === "support") return 20 + rr;
+    return 40 + rr;
+  };
+  list.sort((a, b) => {
+    const ra = orderRank(a), rb = orderRank(b);
+    if (ra !== rb) return ra - rb;
+    const ga = groupMinId.get(entityPairKey(a)), gb = groupMinId.get(entityPairKey(b));
+    if (ga !== gb) return ga - gb;
+    if (!!a.upgraded !== !!b.upgraded) return a.upgraded ? 1 : -1;
+    return a.id - b.id;
+  });
+
+  const grid = document.getElementById("banGrid");
+  if (!list.length) {
+    grid.innerHTML = `<div class="col-span-full text-center text-slate-400 py-8">該当する候補がありません．</div>`;
+    return;
+  }
+  const imgKind = isItem ? "pItems" : "skillCards";
+  grid.innerHTML = list.slice(0, 200).map(x => {
+    const banned = targetSet.has(x.id);
+    const desc = GK.data.Descriptions.get(x) || "";
+    const pCls = PLAN_CLASS[x.plan] || "plan-free";
+    const cardCls = banned
+      ? "border-rose-400 bg-rose-50 ring-1 ring-rose-300"
+      : "border-slate-200 bg-white hover:border-rose-300 hover:bg-rose-50/40";
+    return `
+      <button type="button" onclick="toggleBanEntity('${BAN_MODAL_KIND}', ${x.id})"
+        class="text-left p-2 rounded-lg border flex items-center gap-2 transition ${cardCls}">
+        <img src="/api/gkdata/img/${imgKind}/${x.id}.png?idol=${idolId}" onerror="this.style.display='none'" class="w-10 h-10 object-contain rounded shrink-0 ${banned ? "opacity-50 grayscale" : ""}">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold truncate ${banned ? "line-through text-rose-700" : "text-slate-800"}">${esc(x.name)}</span>
+            ${banned ? `<span class="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold">🚫 除外中</span>` : `<span class="shrink-0 text-[10px] text-slate-400">許可</span>`}
+          </div>
+          <div class="flex items-center gap-1 mt-0.5 text-[10px]">
+            <span class="px-1 rounded border ${pCls}">${PLAN_LABELS[x.plan] || x.plan}</span>
+            <span class="text-slate-500">${x.rarity || ""}</span>
+            ${x.sourceType === "support" ? `<span class="text-amber-700 font-semibold">サポカ</span>` : ""}
+          </div>
+          ${desc ? `<div class="text-[10px] text-slate-500 truncate mt-0.5">${esc(desc)}</div>` : ""}
+        </div>
+      </button>
+    `;
+  }).join("");
+}
+
 function slotHasCustomization(lo, r, c) {
   const cust = lo?.customizationGroups?.[r]?.[c];
   if (!cust) return false;
@@ -3436,7 +3762,10 @@ function renderExploreSlotOptions() {
   const rows = [];
   const pBtns = LOADOUT.pItemIds.map((id, i) => {
     const it = id ? GK.data.PItems.getById(id) : null;
-    return renderBtn(`pItem:${i}`, `P枠${i + 1}`, it ? it.name : "空", i === 0 ? "固有" : "サポカ");
+    const banTag = id && EXPLORE_BANNED_ITEMS.has(Number(id))
+      ? `<span class="inline-block px-1 rounded bg-rose-100 text-rose-700 font-bold text-[9px]" title="探索除外対象（探索時に他候補へ入替）">🚫</span>`
+      : "";
+    return renderBtn(`pItem:${i}`, `P枠${i + 1}`, it ? it.name : "空", i === 0 ? "固有" : "サポカ", banTag);
   });
   rows.push(`
     <div>
@@ -3452,7 +3781,10 @@ function renderExploreSlotOptions() {
       const custTag = hasCust
         ? `<span class="inline-block px-1 rounded bg-fuchsia-100 text-fuchsia-700 font-bold text-[9px]" title="カスタムあり枠">C</span>`
         : "";
-      return renderBtn(`card:${r}:${c}`, `M${r + 1}-${c + 1}`, card ? card.name : "空", c === 0 ? "固有" : "共通", custTag);
+      const banTag = id && EXPLORE_BANNED_CARDS.has(Number(id))
+        ? `<span class="inline-block px-1 rounded bg-rose-100 text-rose-700 font-bold text-[9px]" title="探索除外対象（探索時に他候補へ入替）">🚫</span>`
+        : "";
+      return renderBtn(`card:${r}:${c}`, `M${r + 1}-${c + 1}`, card ? card.name : "空", c === 0 ? "固有" : "共通", `${banTag}${custTag}`);
     });
     rows.push(`
       <div>
@@ -3464,6 +3796,7 @@ function renderExploreSlotOptions() {
 
   container.innerHTML = rows.join("");
   updateExploreCustUi();
+  renderExploreBanBar();
 }
 
 function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, allowCust) {
@@ -3483,11 +3816,12 @@ function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, allowCust) 
   if (isItem) {
     const idx = Number(parts[1]);
     const curId = LOADOUT.pItemIds[idx];
-    if (curId) {
+    if (curId && !EXPLORE_BANNED_ITEMS.has(Number(curId))) {
       const curEnt = GK.data.PItems.getById(curId);
       if (curEnt) pushCand(curEnt.id, curEnt.name, {});
     }
     const pool = GK.data.PItems.getAll().filter(x => {
+      if (EXPLORE_BANNED_ITEMS.has(x.id)) return false;
       if (!isEntityAllowedForStage(x, "pItem", stage)) return false;
       if (isFirstSlot) {
         if (x.sourceType !== "pIdol") return false;
@@ -3510,7 +3844,7 @@ function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, allowCust) 
   const effectiveCustMode = (custMode !== "current_only" && !allowCust) ? "none" : custMode;
 
   if (effectiveCustMode === "current_only") {
-    if (!curCard) return [];
+    if (!curCard || EXPLORE_BANNED_CARDS.has(curCard.id)) return [];
     pushCand(curCard.id, curCard.name, curCust);
     for (const cust of generateCardCustomizations(curCard, "current_only")) {
       pushCand(curCard.id, curCard.name, cust);
@@ -3518,8 +3852,9 @@ function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, allowCust) 
     return out;
   }
 
-  if (curCard) pushCand(curCard.id, curCard.name, curCust);
+  if (curCard && !EXPLORE_BANNED_CARDS.has(curCard.id)) pushCand(curCard.id, curCard.name, curCust);
   const pool = GK.data.SkillCards.getAll().filter(x => {
+    if (EXPLORE_BANNED_CARDS.has(x.id)) return false;
     if (!isEntityAllowedForStage(x, "skillCard", stage)) return false;
     const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);
     if (isFirstSlot) {
@@ -3564,15 +3899,15 @@ function buildPicksFromLoadout(lo, selectedSlots) {
   return selectedSlots.map(slotVal => {
     const parts = slotVal.split(":");
     if (parts[0] === "pItem") {
-      const id = lo.pItemIds?.[Number(parts[1])];
+      const id = lo.pItemIds?.[Number(parts[1])] || 0;
       const it = id ? GK.data.PItems.getById(id) : null;
-      return { slotVal, name: it ? it.name : "空", customizations: {} };
+      return { slotVal, kind: "pItem", id, name: it ? it.name : "空", customizations: {} };
     }
     const r = Number(parts[1]), c = Number(parts[2]);
-    const id = lo.skillCardIdGroups?.[r]?.[c];
+    const id = lo.skillCardIdGroups?.[r]?.[c] || 0;
     const card = id ? GK.data.SkillCards.getById(id) : null;
     const cust = { ...(lo.customizationGroups?.[r]?.[c] || {}) };
-    return { slotVal, name: card ? card.name : "空", customizations: cust };
+    return { slotVal, kind: "skillCard", id, name: card ? card.name : "空", customizations: cust };
   });
 }
 
@@ -3858,16 +4193,23 @@ function renderExplorePicksHtml(itemMeta) {
     return `【現在の編成】${badges}`;
   }
   const picks = itemMeta.picks || [];
+  const banBtn = (p) => p?.id
+    ? `<button type="button" onclick="event.stopPropagation(); quickBanFromExplore('${p.kind || (p.slotVal?.startsWith("pItem:") ? "pItem" : "skillCard")}', ${Number(p.id)})" class="ml-1 text-[10px] text-slate-400 hover:text-rose-600 transition" title="この候補を探索禁止リストに追加（次回から除外）">🚫</button>`
+    : "";
   if (picks.length <= 1) {
     const p = picks[0];
     if (!p) return esc(itemMeta.name || "");
-    return `${esc(p.name)}${formatCustInlineBadges(p.customizations)}`;
+    const kind = p.kind || (p.slotVal?.startsWith("pItem:") ? "pItem" : "skillCard");
+    const bannedCls = p.id && isEntityBanned(kind, p.id) ? "line-through text-rose-500 opacity-75" : "";
+    return `<span class="inline-flex items-center"><span data-exp-ent="${kind}:${p.id || 0}" class="${bannedCls}">${esc(p.name)}</span>${formatCustInlineBadges(p.customizations)}${banBtn(p)}</span>`;
   }
-  return `<div class="flex flex-wrap gap-1 items-center">${picks.map(p =>
-    `<span class="inline-flex items-center bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 text-[11px] leading-tight">` +
-    `<span class="text-slate-500 font-semibold mr-1">${esc(slotShortLabel(p.slotVal))}:</span>` +
-    `<span>${esc(p.name)}</span>${formatCustInlineBadges(p.customizations)}</span>`
-  ).join("")}</div>`;
+  return `<div class="flex flex-wrap gap-1 items-center">${picks.map(p => {
+    const kind = p.kind || (p.slotVal?.startsWith("pItem:") ? "pItem" : "skillCard");
+    const bannedCls = p.id && isEntityBanned(kind, p.id) ? "line-through text-rose-500 opacity-75" : "";
+    return `<span class="inline-flex items-center bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 text-[11px] leading-tight">` +
+      `<span class="text-slate-500 font-semibold mr-1">${esc(slotShortLabel(p.slotVal))}:</span>` +
+      `<span data-exp-ent="${kind}:${p.id || 0}" class="${bannedCls}">${esc(p.name)}</span>${formatCustInlineBadges(p.customizations)}${banBtn(p)}</span>`;
+  }).join("")}</div>`;
 }
 
 async function runExplore() {
@@ -4016,10 +4358,10 @@ async function runExplore() {
           if (EXPLORE_RUN_ID !== sessionId) return;
           const { slotVal, cands } = slotPools[si];
           const stepSeed = (seed + pass * 100003 + si * 1009) >>> 0;
-          // 現在が空枠のときは「空のまま維持（stay）」を除外して必ず候補カード／アイテムを埋める
-          const isEmptySlot = isSlotEmpty(bestLo, slotVal);
-          const stepItems = isEmptySlot ? [] : [{ key: "stay", id: 0, loadout: bestLo }];
-          const seenSig = new Set(isEmptySlot ? [] : [loadoutSignature(bestLo)]);
+          // 現在が空枠または禁止対象が入っているときは「そのまま維持（stay）」を除外して必ず許可候補へ入れ替える
+          const mustReplace = isSlotEmpty(bestLo, slotVal) || isSlotBanned(bestLo, slotVal);
+          const stepItems = mustReplace ? [] : [{ key: "stay", id: 0, loadout: bestLo }];
+          const seenSig = new Set(mustReplace ? [] : [loadoutSignature(bestLo)]);
 
           cands.forEach((cand, ci) => {
             const next = applySlotPickToLoadout(bestLo, slotVal, cand, custCaps, null, stealOpts);
@@ -4029,7 +4371,7 @@ async function runExplore() {
             seenSig.add(sig);
             stepItems.push({ key: `c_${pass}_${si}_${ci}`, id: cand.id, loadout: next });
           });
-          if (!stepItems.length || (!isEmptySlot && stepItems.length <= 1)) continue;
+          if (!stepItems.length || (!mustReplace && stepItems.length <= 1)) continue;
 
           const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
           let rankedRes;
@@ -4041,7 +4383,7 @@ async function runExplore() {
             if (!preRes) return;
             totalEvaluated += preRes.length;
             const topKeys = [...preRes].sort((a, b) => b.avg - a.avg).slice(0, 12).map(r => r.key);
-            if (!isEmptySlot && !topKeys.includes("stay")) topKeys.unshift("stay");
+            if (!mustReplace && !topKeys.includes("stay")) topKeys.unshift("stay");
             const refineItems = topKeys.map(k => byKey[k]).filter(Boolean);
             rankedRes = await evalExploreBatch(
               sessionId, refineItems, stage, (stepSeed + 50000) >>> 0, runsPer,
@@ -4062,7 +4404,7 @@ async function runExplore() {
           for (const r of sortedStep.slice(0, 5)) {
             if (byKey[r.key]) recordTop(byKey[r.key].loadout, r.avg);
           }
-          const stayAvg = isEmptySlot ? -Infinity : (rankedRes.find(r => r.key === "stay")?.avg ?? -Infinity);
+          const stayAvg = mustReplace ? -Infinity : (rankedRes.find(r => r.key === "stay")?.avg ?? -Infinity);
           const winner = sortedStep[0];
           if (winner && winner.key !== "stay" && winner.avg > stayAvg && byKey[winner.key]) {
             bestLo = byKey[winner.key].loadout;
@@ -4096,12 +4438,12 @@ async function runExplore() {
         if (!passImproved) break;
       }
 
-      // 最良編成が必ず最上位候補に含まれるように記録（選択枠がすべて埋まった編成を優先）
-      const countEmptySelected = (lo) => selectedSlots.reduce((n, sv) => n + (isSlotEmpty(lo, sv) ? 1 : 0), 0);
+      // 最良編成が必ず最上位候補に含まれるように記録（選択枠に空枠・禁止対象が残っていない編成を優先）
+      const countInvalidSelected = (lo) => selectedSlots.reduce((n, sv) => n + ((isSlotEmpty(lo, sv) || isSlotBanned(lo, sv)) ? 1 : 0), 0);
       recordTop(bestLo, Infinity);
       candidateLoadouts = [...topPool.values()].sort((a, b) => {
-        const ea = countEmptySelected(a.loadout);
-        const eb = countEmptySelected(b.loadout);
+        const ea = countInvalidSelected(a.loadout);
+        const eb = countInvalidSelected(b.loadout);
         if (ea !== eb) return ea - eb;
         return b.estAvg - a.estAvg;
       });
