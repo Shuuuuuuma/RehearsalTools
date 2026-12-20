@@ -15,6 +15,8 @@
   .slot-btn { position:relative; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; transition:all .12s; }
   .slot-btn:hover { border-color:#db2777; background:#fdf2f8; }
   .slot-btn.filled { background:#fff; border-color:#cbd5e1; }
+  .slot-btn.drag-src { opacity:0.4; }
+  .slot-btn.drag-over { border-color:#db2777 !important; background:#fdf2f8 !important; box-shadow:0 0 0 2px #f472b6; }
   .tab-btn[aria-selected="true"] { background:#db2777; color:#fff; border-color:#db2777; }
   .sub-tab[aria-selected="true"] { background:#0284c7; color:#fff; border-color:#0284c7; }
   .tiles { border-collapse:separate; border-spacing:6px 0; }
@@ -222,7 +224,6 @@
       <div class="card p-2.5 space-y-1.5">
         <div class="flex items-center justify-between">
           <h2 class="text-xs font-bold text-slate-800">🎒 Pアイテム（4枠）</h2>
-          <span id="pItemPower" class="text-[11px] text-slate-500 num"></span>
         </div>
         <div id="pItemSlots" class="grid grid-cols-4 gap-1.5"></div>
       </div>
@@ -230,9 +231,8 @@
       <!-- スキルカード メモリー行 -->
       <div class="card p-2.5 space-y-2">
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-bold text-slate-800">🃏 スキルカード（メモリー）</h2>
+          <h2 class="text-xs font-bold text-slate-800">🃏 スキルカード（メモリー）<span class="font-normal text-[10px] text-slate-400 ml-1">ドラッグで入替可</span></h2>
           <div class="flex items-center gap-2 text-xs">
-            <span id="cardPower" class="text-[11px] text-slate-500 num"></span>
             <button onclick="addMemoryRow()" class="border border-slate-300 hover:bg-slate-50 px-2 py-0.5 rounded-md">+ 行追加</button>
           </div>
         </div>
@@ -351,7 +351,7 @@
       <section id="rtab-explore" class="hidden card p-4 space-y-3">
         <div>
           <h3 class="text-sm font-bold text-slate-800">🔎 カード・Pアイテム入れ替え探索</h3>
-          <p class="text-[11px] text-slate-500">指定した 1〜複数枠を候補と入れ替え，同じ乱数シードで公平に平均スコアを比較します．複数枠選択時はビームサーチ／予備絞り込みで実用時間に収めます．</p>
+          <p class="text-[11px] text-slate-500">指定した 1〜複数枠を候補と入れ替えて平均スコアを比較します．複数枠時は反復最適化＋カスタム枠の最適再配分を行い，最後に上位候補を別シードで精密検証します．</p>
         </div>
         <div class="space-y-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3">
           <div class="space-y-1.5">
@@ -372,12 +372,16 @@
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 border-t border-slate-200 text-[11px] text-slate-700">
             <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
-              <input id="expKeepUncust" type="checkbox" checked class="accent-sky-600">
-              <span>カスタムなしの枠は素のカードのみで探索</span>
-            </label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
               <input id="expEnforceCustCap" type="checkbox" checked class="accent-sky-600">
               <span>カスタム上限を考慮（合計：通常 4・サポカ 2・固有 2）</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="単一枠探索でカスタムが付いていない枠を選んだときは素のカードのみで探索します">
+              <input id="expKeepUncust" type="checkbox" checked class="accent-sky-600">
+              <span>単一枠：カスタムなし枠は素のカードのみ</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="ON にすると複数枠探索でも元編成の選択枠にあったカスタム総数を超えない範囲でのみ再配分します（OFF なら通常4・サポカ2・固有2の上限まで最適配分）">
+              <input id="expLockCustTotal" type="checkbox" class="accent-sky-600">
+              <span>複数枠：元のカスタム総数以内に制限</span>
             </label>
           </div>
           <div class="flex flex-wrap items-end gap-2 pt-2 border-t border-slate-200">
@@ -401,8 +405,9 @@
             <label class="block">
               <span class="text-slate-600">複数枠アルゴリズム</span>
               <select id="expMultiAlgo" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white disabled:opacity-50">
-                <option value="beam" selected>ビームサーチ（上位5残し・高速）</option>
-                <option value="beam8">ビームサーチ（上位8残し・高精度）</option>
+                <option value="coord" selected>反復最適化＋カスタム再配分（推奨・高精度）</option>
+                <option value="beam">ビームサーチ（上位5残し）</option>
+                <option value="beam8">ビームサーチ（上位8残し）</option>
                 <option value="grid">予備絞り込み＋総当たり</option>
               </select>
             </label>
@@ -412,6 +417,7 @@
                 <option value="100">100 回（高速）</option>
                 <option value="200" selected>200 回（標準）</option>
                 <option value="500">500 回（高精度）</option>
+                <option value="1000">1,000 回（超精密）</option>
               </select>
             </label>
             <button id="btnExplore" onclick="runExplore()" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-4 py-1.5 rounded-lg">🔎 探索開始</button>
@@ -1149,12 +1155,69 @@ function renderPItems() {
     `;
   }).join("");
   document.getElementById("pItemSlots").innerHTML = html;
-  document.getElementById("pItemPower").textContent = power ? `総合力 +${power}` : "";
 }
 
 function clearPItem(idx) {
   LOADOUT.pItemIds[idx] = 0;
   renderAll();
+}
+
+let CARD_DRAG_SRC = null;
+
+function onCardDragStart(ev, r, c) {
+  CARD_DRAG_SRC = { row: r, col: c };
+  ev.dataTransfer.effectAllowed = "move";
+  try { ev.dataTransfer.setData("text/plain", `${r}:${c}`); } catch {}
+  ev.currentTarget.classList.add("drag-src");
+}
+
+function onCardDragOver(ev) {
+  if (!CARD_DRAG_SRC) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = "move";
+  ev.currentTarget.classList.add("drag-over");
+}
+
+function onCardDragLeave(ev) {
+  if (!ev.currentTarget.contains(ev.relatedTarget)) {
+    ev.currentTarget.classList.remove("drag-over");
+  }
+}
+
+function onCardDrop(ev, tr, tc) {
+  ev.preventDefault();
+  ev.currentTarget.classList.remove("drag-over");
+  let src = CARD_DRAG_SRC;
+  if (!src) {
+    try {
+      const raw = ev.dataTransfer.getData("text/plain");
+      if (raw && raw.includes(":")) {
+        const [r, c] = raw.split(":").map(Number);
+        if (Number.isInteger(r) && Number.isInteger(c)) src = { row: r, col: c };
+      }
+    } catch {}
+  }
+  CARD_DRAG_SRC = null;
+  if (!src || (src.row === tr && src.col === tc)) return;
+
+  const { row: sr, col: sc } = src;
+  const tmpId = LOADOUT.skillCardIdGroups[sr][sc];
+  LOADOUT.skillCardIdGroups[sr][sc] = LOADOUT.skillCardIdGroups[tr][tc];
+  LOADOUT.skillCardIdGroups[tr][tc] = tmpId;
+
+  if (!LOADOUT.customizationGroups[sr]) LOADOUT.customizationGroups[sr] = [{}, {}, {}, {}, {}, {}];
+  if (!LOADOUT.customizationGroups[tr]) LOADOUT.customizationGroups[tr] = [{}, {}, {}, {}, {}, {}];
+  const tmpCust = LOADOUT.customizationGroups[sr][sc] || {};
+  LOADOUT.customizationGroups[sr][sc] = LOADOUT.customizationGroups[tr][tc] || {};
+  LOADOUT.customizationGroups[tr][tc] = tmpCust;
+  renderAll();
+}
+
+function onCardDragEnd() {
+  CARD_DRAG_SRC = null;
+  document.querySelectorAll("#memoryRows .slot-btn").forEach(el => {
+    el.classList.remove("drag-src", "drag-over");
+  });
 }
 
 function renderMemoryRows(idolId) {
@@ -1178,17 +1241,23 @@ function renderMemoryRows(idolId) {
         : "";
       const custTip = custEntries.length ? "\nカスタム: " + custEntries.map(({ cu, cnt }) => `${cu.name}×${cnt}`).join(", ") : "";
       return `
-        <div class="slot-btn ${card ? "filled" : ""} p-1 flex flex-col items-center text-center cursor-pointer min-h-[82px] justify-between"
-             onclick="openPicker('skillCard', ${rIdx}, ${cIdx})" title="${esc(card ? card.name + custTip + (desc ? '\n' + desc : '') : 'スキルカードを選択')}">
+        <div class="slot-btn ${card ? "filled cursor-grab active:cursor-grabbing" : "cursor-pointer"} p-1 flex flex-col items-center text-center min-h-[82px] justify-between"
+             draggable="${card ? "true" : "false"}"
+             ${card ? `ondragstart="onCardDragStart(event, ${rIdx}, ${cIdx})"` : ""}
+             ondragover="onCardDragOver(event)"
+             ondragleave="onCardDragLeave(event)"
+             ondrop="onCardDrop(event, ${rIdx}, ${cIdx})"
+             ondragend="onCardDragEnd()"
+             onclick="openPicker('skillCard', ${rIdx}, ${cIdx})" title="${esc(card ? card.name + custTip + (desc ? '\n' + desc : '') + '\n（ドラッグで他の枠と配置を入替）' : 'スキルカードを選択（他枠からドロップで移動）')}">
           ${card ? `
-            <button onclick="event.stopPropagation(); clearCard(${rIdx}, ${cIdx})" class="absolute top-0 right-1 z-10 text-[10px] text-slate-400 hover:text-red-500">✕</button>
+            <button draggable="false" onclick="event.stopPropagation(); clearCard(${rIdx}, ${cIdx})" class="absolute top-0 right-1 z-10 text-[10px] text-slate-400 hover:text-red-500">✕</button>
             <div class="relative w-12 h-12 flex items-center justify-center shrink-0">
-              <img src="/api/gkdata/img/skillCards/${card.id}.png?idol=${idolId}" onerror="this.style.display='none'" class="w-12 h-12 object-contain rounded">
+              <img draggable="false" src="/api/gkdata/img/skillCards/${card.id}.png?idol=${idolId}" onerror="this.style.display='none'" class="w-12 h-12 object-contain rounded pointer-events-none">
               ${custBadges}
             </div>
             <div class="text-[9.5px] font-semibold leading-tight line-clamp-1 text-slate-800 w-full">${esc(card.name)}</div>
             ${hasAvailCust ? `
-              <button onclick="event.stopPropagation(); openCustModal(${rIdx}, ${cIdx})"
+              <button draggable="false" onclick="event.stopPropagation(); openCustModal(${rIdx}, ${cIdx})"
                 class="w-full text-[9px] rounded px-1 py-0.5 ${custCount ? "bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200" : "bg-slate-100 text-slate-400 hover:bg-slate-200"}">
                 ⚙ カスタム
               </button>
@@ -1201,7 +1270,7 @@ function renderMemoryRows(idolId) {
     return `
       <div class="space-y-1">
         <div class="flex items-center justify-between text-[11px] text-slate-500">
-          <span class="font-semibold">メモリー ${rIdx + 1}（総合力 +${rowPower}）</span>
+          <span class="font-semibold">メモリー ${rIdx + 1}（コスト: ${rowPower}）</span>
           ${LOADOUT.skillCardIdGroups.length > 1 ? `<button onclick="removeMemoryRow(${rIdx})" class="text-red-500 hover:underline">行を削除</button>` : ""}
         </div>
         <div class="grid grid-cols-6 gap-1.5">${slots}</div>
@@ -1209,7 +1278,6 @@ function renderMemoryRows(idolId) {
     `;
   }).join("");
   document.getElementById("memoryRows").innerHTML = rowsHtml;
-  document.getElementById("cardPower").textContent = totalPower ? `カード総合力 +${totalPower}` : "";
 }
 
 function clearCard(r, c) {
@@ -2091,7 +2159,9 @@ function updateExploreCustUi() {
   if (custSel) custSel.disabled = custDisabled;
   const custMode = custSel?.value || "max";
   const keepChk = document.getElementById("expKeepUncust");
-  if (keepChk) keepChk.disabled = custDisabled || custMode === "none" || custMode === "current_only";
+  if (keepChk) keepChk.disabled = custDisabled || custMode === "none" || custMode === "current_only" || selKeys.length >= 2;
+  const lockChk = document.getElementById("expLockCustTotal");
+  if (lockChk) lockChk.disabled = custDisabled || custMode === "none" || custMode === "current_only" || selKeys.length < 2;
   const capChk = document.getElementById("expEnforceCustCap");
   if (capChk) capChk.disabled = custDisabled || custMode === "none";
   const algoSel = document.getElementById("expMultiAlgo");
@@ -2217,7 +2287,7 @@ function renderExploreSlotOptions() {
   updateExploreCustUi();
 }
 
-function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, keepUncust) {
+function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, allowCust) {
   const parts = slotVal.split(":");
   const isItem = parts[0] === "pItem";
   const isFirstSlot = isItem ? Number(parts[1]) === 0 : Number(parts[2]) === 0;
@@ -2258,9 +2328,7 @@ function getSlotCandidates(slotVal, poolMode, custMode, stage, plan, keepUncust)
   const curId = LOADOUT.skillCardIdGroups[r]?.[c];
   const curCard = curId ? GK.data.SkillCards.getById(curId) : null;
   const curCust = LOADOUT.customizationGroups[r]?.[c] || {};
-  const slotHasCust = slotHasCustomization(LOADOUT, r, c);
-  // 「カスタムなしの枠は素のカードのみで探索」が ON かつ現在カスタム無しの枠はカスタム候補を生成しない
-  const effectiveCustMode = (custMode !== "current_only" && keepUncust && !slotHasCust) ? "none" : custMode;
+  const effectiveCustMode = (custMode !== "current_only" && !allowCust) ? "none" : custMode;
 
   if (effectiveCustMode === "current_only") {
     if (!curCard) return [];
@@ -2303,7 +2371,49 @@ function cloneLoadoutLite(lo) {
   };
 }
 
-function applySlotPickToLoadout(baseLoadout, slotVal, pick, custCaps = null, ignoreSlotKeys = null) {
+function countSelectedCustomized(lo, selectedCardSlots, ignoreSlotKeys = null) {
+  let n = 0;
+  for (const sv of selectedCardSlots) {
+    if (ignoreSlotKeys && ignoreSlotKeys.has(sv)) continue;
+    const [, r, c] = sv.split(":").map(Number);
+    if (slotHasCustomization(lo, r, c)) n++;
+  }
+  return n;
+}
+
+function buildPicksFromLoadout(lo, selectedSlots) {
+  return selectedSlots.map(slotVal => {
+    const parts = slotVal.split(":");
+    if (parts[0] === "pItem") {
+      const id = lo.pItemIds?.[Number(parts[1])];
+      const it = id ? GK.data.PItems.getById(id) : null;
+      return { slotVal, name: it ? it.name : "空", customizations: {} };
+    }
+    const r = Number(parts[1]), c = Number(parts[2]);
+    const id = lo.skillCardIdGroups?.[r]?.[c];
+    const card = id ? GK.data.SkillCards.getById(id) : null;
+    const cust = { ...(lo.customizationGroups?.[r]?.[c] || {}) };
+    return { slotVal, name: card ? card.name : "空", customizations: cust };
+  });
+}
+
+function orderSlotsForExplore(selectedSlots, baseLoadout) {
+  const custCards = [];
+  const plainCards = [];
+  const pItems = [];
+  for (const sv of selectedSlots) {
+    if (sv.startsWith("pItem:")) {
+      pItems.push(sv);
+    } else {
+      const [, r, c] = sv.split(":").map(Number);
+      if (slotHasCustomization(baseLoadout, r, c)) custCards.push(sv);
+      else plainCards.push(sv);
+    }
+  }
+  return [...custCards, ...plainCards, ...pItems];
+}
+
+function applySlotPickToLoadout(baseLoadout, slotVal, pick, custCaps = null, ignoreSlotKeys = null, stealOpts = null) {
   const parts = slotVal.split(":");
   const next = cloneLoadoutLite(baseLoadout);
   if (parts[0] === "pItem") {
@@ -2316,8 +2426,179 @@ function applySlotPickToLoadout(baseLoadout, slotVal, pick, custCaps = null, ign
   next.skillCardIdGroups[r][c] = pick.id;
   next.customizationGroups[r][c] = { ...(pick.customizations || {}) };
   if (GK.loadout.loadoutProblems(next).length) return null;
-  if (custCaps && exceedsCustomCap(next, custCaps, ignoreSlotKeys)) return null;
-  return next;
+
+  const hasNewCust = Object.values(pick.customizations || {}).some(v => Number(v) > 0);
+  const selectedCardSlots = stealOpts?.selectedCardSlots || null;
+  const maxTotalSelectedCust = stealOpts?.maxTotalSelectedCust ?? Infinity;
+  const custGainBySlot = stealOpts?.custGainBySlot || null;
+
+  const violatesTotal = () =>
+    selectedCardSlots && Number.isFinite(maxTotalSelectedCust)
+      && countSelectedCustomized(next, selectedCardSlots, ignoreSlotKeys) > maxTotalSelectedCust;
+  const violatesCat = () => custCaps && exceedsCustomCap(next, custCaps, ignoreSlotKeys);
+
+  if (!violatesCat() && !violatesTotal()) return next;
+  if (!hasNewCust || !selectedCardSlots) return null;
+
+  // カスタム上限に達している場合，他の選択済み枠のうちカスタム恩恵が最小の枠からカスタム枠を奪取して試す
+  const card = GK.data.SkillCards.getById(pick.id);
+  const cat = card?.sourceType || "";
+  const donorCandidates = (requireSameCat) => {
+    const list = [];
+    for (const dsv of selectedCardSlots) {
+      if (dsv === slotVal) continue;
+      if (ignoreSlotKeys && ignoreSlotKeys.has(dsv)) continue;
+      const [, dr, dc] = dsv.split(":").map(Number);
+      if (!slotHasCustomization(next, dr, dc)) continue;
+      const dCard = GK.data.SkillCards.getById(next.skillCardIdGroups?.[dr]?.[dc]);
+      if (requireSameCat && dCard?.sourceType !== cat) continue;
+      const gain = custGainBySlot?.has(dsv) ? custGainBySlot.get(dsv) : 0;
+      list.push({ dsv, dr, dc, gain });
+    }
+    list.sort((a, b) => a.gain - b.gain);
+    return list;
+  };
+
+  for (let guard = 0; guard < 3; guard++) {
+    const needCat = violatesCat();
+    const needTot = violatesTotal();
+    if (!needCat && !needTot) return next;
+    const donors = donorCandidates(needCat);
+    if (!donors.length) return null;
+    const victim = donors[0];
+    next.customizationGroups[victim.dr][victim.dc] = {};
+  }
+  return (!violatesCat() && !violatesTotal()) ? next : null;
+}
+
+// 選択された全カード枠のカスタム限界効用（Δスコア）を測定し，上限内で最も伸びるカードへカスタム枠を最適再配分する
+async function reallocateCustomizations({
+  sessionId,
+  bestLoadout,
+  selectedCardSlots,
+  custMode,
+  custCaps,
+  fixedCustCounts,
+  maxTotalSelectedCust,
+  custGainBySlot,
+  stage,
+  seed,
+  runsPer,
+  label,
+}) {
+  if (EXPLORE_RUN_ID !== sessionId) return null;
+  if (custMode === "none" || selectedCardSlots.length < 2) return { loadout: bestLoadout, changed: false, evals: 0 };
+  if (Number.isFinite(maxTotalSelectedCust) && maxTotalSelectedCust <= 0) {
+    return { loadout: bestLoadout, changed: false, evals: 0 };
+  }
+
+  // 全選択カード枠のカスタムを外した素の編成をベースにする
+  const plainLo = cloneLoadoutLite(bestLoadout);
+  for (const sv of selectedCardSlots) {
+    const [, r, c] = sv.split(":").map(Number);
+    plainLo.customizationGroups[r][c] = {};
+  }
+
+  const evalItems = [{ key: "plain", id: 0, loadout: plainLo }];
+  const candMeta = {};
+  let seq = 0;
+  for (const sv of selectedCardSlots) {
+    const [, r, c] = sv.split(":").map(Number);
+    const cid = bestLoadout.skillCardIdGroups?.[r]?.[c];
+    const card = cid ? GK.data.SkillCards.getById(cid) : null;
+    if (!card) continue;
+    const custs = generateCardCustomizations(card, custMode === "all" ? "all" : "max")
+      .filter(cu => Object.values(cu).some(v => Number(v) > 0));
+    for (const cu of custs) {
+      const lo = cloneLoadoutLite(plainLo);
+      lo.customizationGroups[r][c] = { ...cu };
+      const key = `ra_${seq++}`;
+      evalItems.push({ key, id: cid, loadout: lo });
+      candMeta[key] = { sv, r, c, cat: card.sourceType, cust: cu };
+    }
+  }
+  if (evalItems.length <= 1) return { loadout: bestLoadout, changed: false, evals: 0 };
+
+  const reRuns = Math.max(80, Math.min(runsPer, Math.round(runsPer * 0.6)));
+  const res = await evalExploreBatch(sessionId, evalItems, stage, seed, reRuns, `${label}（カスタム効用測定）`);
+  if (!res) return null;
+  let evals = res.length;
+
+  const plainRes = res.find(r => r.key === "plain");
+  const plainAvg = plainRes ? plainRes.avg : 0;
+
+  // 各枠ごとの最良カスタムと伸び幅 Δ を集計
+  const bestBySlot = new Map();
+  for (const r of res) {
+    if (r.key === "plain") continue;
+    const m = candMeta[r.key];
+    if (!m) continue;
+    const gain = r.avg - plainAvg;
+    const prev = bestBySlot.get(m.sv);
+    if (!prev || gain > prev.gain) {
+      bestBySlot.set(m.sv, { ...m, gain });
+    }
+  }
+  for (const [sv, info] of bestBySlot.entries()) {
+    custGainBySlot.set(sv, info.gain);
+  }
+
+  // 伸び幅 Δ が大きい順に，カテゴリ上限（通常4/サポカ2/固有2）＆総数上限内で最適割り当て
+  // 1) Δ > 0 のみ採用案 と 2) 乱数誤差で Δ<=0 に振れた枠も含め上限まで埋める案 の両方を作って直接比較する
+  const allRanked = [...bestBySlot.values()].sort((a, b) => b.gain - a.gain);
+  const availCat = {
+    produce: custCaps ? Math.max(0, custCaps.produce - fixedCustCounts.produce) : Infinity,
+    support: custCaps ? Math.max(0, custCaps.support - fixedCustCounts.support) : Infinity,
+    pIdol: custCaps ? Math.max(0, custCaps.pIdol - fixedCustCounts.pIdol) : Infinity,
+  };
+  const buildRealloc = (onlyPositive) => {
+    const usedCat = { produce: 0, support: 0, pIdol: 0 };
+    let totalAssigned = 0;
+    const lo = cloneLoadoutLite(plainLo);
+    for (const item of allRanked) {
+      if (onlyPositive && item.gain <= 0) break;
+      if (totalAssigned >= maxTotalSelectedCust) break;
+      const cap = availCat[item.cat] ?? Infinity;
+      if ((usedCat[item.cat] || 0) >= cap) continue;
+      lo.customizationGroups[item.r][item.c] = { ...item.cust };
+      usedCat[item.cat] = (usedCat[item.cat] || 0) + 1;
+      totalAssigned++;
+    }
+    return lo;
+  };
+
+  const reallocPos = buildRealloc(true);
+  const reallocFill = buildRealloc(false);
+  const cmpItems = [{ key: "before", id: 0, loadout: bestLoadout }];
+  const seenCmp = new Set([loadoutSignature(bestLoadout)]);
+  for (const [k, lo] of [["pos", reallocPos], ["fill", reallocFill]]) {
+    const sig = loadoutSignature(lo);
+    if (seenCmp.has(sig)) continue;
+    seenCmp.add(sig);
+    cmpItems.push({ key: k, id: 0, loadout: lo });
+  }
+  if (cmpItems.length <= 1) {
+    return { loadout: bestLoadout, changed: false, evals };
+  }
+
+  // 再配分前後を同じシード・フル試行回数で直接比較し，最も強い構成を採用
+  const cmpRes = await evalExploreBatch(
+    sessionId,
+    cmpItems,
+    stage,
+    seed + 5555,
+    runsPer,
+    `${label}（カスタム再配分比較）`
+  );
+  if (!cmpRes) return null;
+  evals += cmpRes.length;
+  const byKey = Object.fromEntries(cmpItems.map(x => [x.key, x.loadout]));
+  const bestCmp = [...cmpRes].sort((a, b) => b.avg - a.avg)[0];
+  if (bestCmp && bestCmp.key !== "before" && byKey[bestCmp.key]) {
+    return { loadout: byKey[bestCmp.key], changed: true, evals, avg: bestCmp.avg };
+  }
+  const bAvg = cmpRes.find(x => x.key === "before")?.avg ?? -Infinity;
+  return { loadout: bestLoadout, changed: false, evals, avg: bAvg };
 }
 
 async function evalExploreBatch(sessionId, items, stage, seed, runsPer, label) {
@@ -2415,6 +2696,7 @@ async function runExplore() {
   const poolMode = document.getElementById("expPool").value;
   const custMode = document.getElementById("expCustMode").value;
   const keepUncust = document.getElementById("expKeepUncust")?.checked ?? true;
+  const lockCustTotal = document.getElementById("expLockCustTotal")?.checked ?? false;
   const enforceCustCap = document.getElementById("expEnforceCustCap")?.checked ?? true;
   const multiAlgo = document.getElementById("expMultiAlgo").value;
   const runsPer = parseInt(document.getElementById("expRuns").value, 10) || 200;
@@ -2422,10 +2704,33 @@ async function runExplore() {
   const cfg = currentIdolStageConfig();
   const plan = (stage.plan && stage.plan !== "free") ? stage.plan : cfg.idol.plan;
 
+  const baseLoadout = structuredClone(LOADOUT);
+  const selectedCardSlots = selectedSlots.filter(k => k.startsWith("card:"));
+  const origSelectedCustCount = countSelectedCustomized(baseLoadout, selectedCardSlots);
+  // 複数枠時はデフォルトで通常4・サポカ2・固有2の上限いっぱいまで最適配分する．
+  // 「元のカスタム総数以内に制限」が ON の場合のみ元枚数以内に制限する．
+  const maxTotalSelectedCust = (selectedSlots.length >= 2 && lockCustTotal && custMode !== "current_only" && custMode !== "none")
+    ? origSelectedCustCount
+    : Infinity;
+
   // 各枠の候補プールを構築
+  const workSlots = selectedSlots.length === 1 ? selectedSlots : orderSlotsForExplore(selectedSlots, baseLoadout);
   const slotPools = [];
-  for (const sv of selectedSlots) {
-    const cands = getSlotCandidates(sv, poolMode, custMode, stage, plan, keepUncust);
+  for (const sv of workSlots) {
+    let allowCust = true;
+    if (sv.startsWith("card:") && custMode !== "current_only") {
+      if (custMode === "none") {
+        allowCust = false;
+      } else if (selectedSlots.length === 1) {
+        if (keepUncust) {
+          const [, r, c] = sv.split(":").map(Number);
+          allowCust = slotHasCustomization(baseLoadout, r, c);
+        }
+      } else if (lockCustTotal) {
+        allowCust = origSelectedCustCount > 0;
+      }
+    }
+    const cands = getSlotCandidates(sv, poolMode, custMode, stage, plan, allowCust);
     if (!cands.length) {
       showToast(`${slotShortLabel(sv)} の候補がありません．カードが入っているか・条件を見直してください．`, "error");
       return;
@@ -2440,7 +2745,6 @@ async function runExplore() {
   const prog = document.getElementById("expProgress");
   prog.classList.remove("hidden");
 
-  const baseLoadout = structuredClone(LOADOUT);
   const selectedSet = new Set(selectedSlots);
   const fixedCustCounts = countCustomizedByCategory(baseLoadout, selectedSet);
   const custCaps = enforceCustCap ? {
@@ -2448,54 +2752,179 @@ async function runExplore() {
     support: Math.max(CUSTOM_CARD_LIMITS.support, fixedCustCounts.support),
     pIdol: Math.max(CUSTOM_CARD_LIMITS.pIdol, fixedCustCounts.pIdol),
   } : null;
+  const custGainBySlot = new Map();
+  const stealOpts = selectedCardSlots.length >= 2
+    ? { selectedCardSlots, maxTotalSelectedCust, custGainBySlot }
+    : null;
 
   const basePick0 = selectedSlots.length === 1 && selectedSlots[0].startsWith("card:")
     ? [{ slotVal: selectedSlots[0], name: "【現在の編成】", customizations: LOADOUT.customizationGroups[Number(selectedSlots[0].split(":")[1])]?.[Number(selectedSlots[0].split(":")[2])] || {} }]
     : [];
   const baseItem = { key: "current", id: -1, isBase: true, name: "【現在の編成】", picks: basePick0, loadout: baseLoadout };
 
+  // 最終候補を共通フォーマットへ変換するヘルパー
+  const makeFinalItem = (key, lo) => {
+    const picks = buildPicksFromLoadout(lo, selectedSlots);
+    return {
+      key,
+      id: 0,
+      isBase: false,
+      name: picks.map(p => p.name).join(" / "),
+      picks,
+      loadout: lo,
+    };
+  };
+
   try {
-    let finalItems = [];
-    let finalResults = [];
+    let candidateLoadouts = []; // [{ loadout, estAvg }]
     let summaryPrefix = "";
+    let totalEvaluated = 0;
 
     if (selectedSlots.length === 1) {
       // ===== 単一枠：全候補を網羅評価 =====
       const { slotVal, cands } = slotPools[0];
-      const seenSig = new Set();
-      finalItems.push(baseItem);
-      seenSig.add(loadoutSignature(baseLoadout));
+      const items = [baseItem];
+      const seenSig = new Set([loadoutSignature(baseLoadout)]);
       cands.forEach((cand, ci) => {
-        const next = applySlotPickToLoadout(baseLoadout, slotVal, cand, custCaps, null);
+        const next = applySlotPickToLoadout(baseLoadout, slotVal, cand, custCaps, null, null);
         if (!next) return;
         const sig = loadoutSignature(next);
         if (seenSig.has(sig)) return;
         seenSig.add(sig);
-        finalItems.push({
+        items.push({
           key: `s0_${ci}`, id: cand.id, isBase: false, name: cand.name,
           picks: [{ slotVal, name: cand.name, customizations: cand.customizations }],
           loadout: next,
         });
       });
-      finalResults = await evalExploreBatch(sessionId, finalItems, stage, seed, runsPer, `探索中（${slotShortLabel(slotVal)}）`);
-      if (!finalResults) return;
-      summaryPrefix = `${slotShortLabel(slotVal)}：${finalResults.length} 候補`;
+      const res = await evalExploreBatch(sessionId, items, stage, seed, runsPer, `探索中（${slotShortLabel(slotVal)}）`);
+      if (!res) return;
+      totalEvaluated += res.length;
+      const byKey = Object.fromEntries(items.map(x => [x.key, x]));
+      candidateLoadouts = [...res]
+        .filter(r => r.key !== "current" && byKey[r.key])
+        .sort((a, b) => b.avg - a.avg)
+        .map(r => ({ loadout: byKey[r.key].loadout, estAvg: r.avg }));
+      summaryPrefix = `${slotShortLabel(slotVal)}：${res.length} 候補探索`;
+    } else if (multiAlgo === "coord") {
+      // ===== 複数枠：反復最適化（座標上昇法・最大 3 周）＋ カスタム奪取＆最適再配分 =====
+      const nSlots = slotPools.length;
+      const maxPasses = 3;
+      const coarseRuns = Math.max(80, Math.min(runsPer, Math.round(runsPer * 0.5)));
+      let bestLo = cloneLoadoutLite(baseLoadout);
+      const topPool = new Map(); // sig -> { loadout, estAvg }
+      const recordTop = (lo, avg) => {
+        const sig = loadoutSignature(lo);
+        const prev = topPool.get(sig);
+        if (!prev || avg > prev.estAvg) topPool.set(sig, { loadout: lo, estAvg: avg });
+      };
+
+      let actualPasses = 0;
+      for (let pass = 1; pass <= maxPasses; pass++) {
+        if (EXPLORE_RUN_ID !== sessionId) return;
+        actualPasses = pass;
+        let passImproved = false;
+
+        for (let si = 0; si < nSlots; si++) {
+          if (EXPLORE_RUN_ID !== sessionId) return;
+          const { slotVal, cands } = slotPools[si];
+          const stepSeed = (seed + pass * 100003 + si * 1009) >>> 0;
+          const stepItems = [{ key: "stay", id: 0, loadout: bestLo }];
+          const seenSig = new Set([loadoutSignature(bestLo)]);
+
+          cands.forEach((cand, ci) => {
+            const next = applySlotPickToLoadout(bestLo, slotVal, cand, custCaps, null, stealOpts);
+            if (!next) return;
+            const sig = loadoutSignature(next);
+            if (seenSig.has(sig)) return;
+            seenSig.add(sig);
+            stepItems.push({ key: `c_${pass}_${si}_${ci}`, id: cand.id, loadout: next });
+          });
+          if (stepItems.length <= 1) continue;
+
+          const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
+          let rankedRes;
+          if (coarseRuns < runsPer && stepItems.length > 14) {
+            const preRes = await evalExploreBatch(
+              sessionId, stepItems, stage, stepSeed, coarseRuns,
+              `反復最適化 ${pass}周目 ${si + 1}/${nSlots} 粗評価（${slotShortLabel(slotVal)}）`
+            );
+            if (!preRes) return;
+            totalEvaluated += preRes.length;
+            const topKeys = [...preRes].sort((a, b) => b.avg - a.avg).slice(0, 12).map(r => r.key);
+            if (!topKeys.includes("stay")) topKeys.unshift("stay");
+            const refineItems = topKeys.map(k => byKey[k]).filter(Boolean);
+            rankedRes = await evalExploreBatch(
+              sessionId, refineItems, stage, (stepSeed + 50000) >>> 0, runsPer,
+              `反復最適化 ${pass}周目 ${si + 1}/${nSlots} 精密比較（${slotShortLabel(slotVal)}）`
+            );
+            if (!rankedRes) return;
+            totalEvaluated += rankedRes.length;
+          } else {
+            rankedRes = await evalExploreBatch(
+              sessionId, stepItems, stage, stepSeed, runsPer,
+              `反復最適化 ${pass}周目 ${si + 1}/${nSlots}（${slotShortLabel(slotVal)}）`
+            );
+            if (!rankedRes) return;
+            totalEvaluated += rankedRes.length;
+          }
+
+          const sortedStep = [...rankedRes].sort((a, b) => b.avg - a.avg);
+          for (const r of sortedStep.slice(0, 5)) {
+            if (byKey[r.key]) recordTop(byKey[r.key].loadout, r.avg);
+          }
+          const stayAvg = rankedRes.find(r => r.key === "stay")?.avg ?? -Infinity;
+          const winner = sortedStep[0];
+          if (winner && winner.key !== "stay" && winner.avg > stayAvg && byKey[winner.key]) {
+            bestLo = byKey[winner.key].loadout;
+            passImproved = true;
+          }
+        }
+
+        // 各周回の終わりに全カード枠のカスタム効用を測定して最も伸びるカードへ最適再配分する
+        const realloc = await reallocateCustomizations({
+          sessionId,
+          bestLoadout: bestLo,
+          selectedCardSlots,
+          custMode,
+          custCaps,
+          fixedCustCounts,
+          maxTotalSelectedCust,
+          custGainBySlot,
+          stage,
+          seed: (seed + pass * 300007) >>> 0,
+          runsPer,
+          label: `反復最適化 ${pass}周目`,
+        });
+        if (!realloc) return;
+        totalEvaluated += realloc.evals;
+        if (realloc.changed) {
+          bestLo = realloc.loadout;
+          passImproved = true;
+          if (realloc.avg != null) recordTop(bestLo, realloc.avg);
+        }
+
+        if (!passImproved) break;
+      }
+
+      // 最良編成が必ず最上位候補に含まれるように記録
+      recordTop(bestLo, Infinity);
+      candidateLoadouts = [...topPool.values()].sort((a, b) => b.estAvg - a.estAvg);
+      summaryPrefix = `反復最適化（${actualPasses}周・カスタム再配分・${nSlots}枠）：計 ${totalEvaluated} 回評価`;
     } else if (multiAlgo === "grid") {
       // ===== 複数枠：予備絞り込み ＋ 総当たり（多枠でも OOM しない層別枝刈り生成） =====
       const nSlots = slotPools.length;
       const topK = nSlots === 2 ? 14 : nSlots === 3 ? 7 : nSlots <= 6 ? 4 : 3;
-      const screenRuns = nSlots >= 8
-        ? Math.max(20, Math.min(runsPer, Math.round(runsPer * 0.25)))
-        : Math.max(40, Math.min(runsPer, Math.round(runsPer * 0.4)));
+      const screenRuns = Math.max(60, Math.min(runsPer, Math.round(runsPer * 0.5)));
       const screenedPerSlot = [];
 
       for (let si = 0; si < nSlots; si++) {
         const { slotVal, cands } = slotPools[si];
-        const undecided = new Set(selectedSlots.filter((_, idx) => idx !== si));
+        const undecided = new Set(workSlots.filter((_, idx) => idx !== si));
         const items = [];
         const seenSig = new Set();
         cands.forEach((cand, ci) => {
-          const next = applySlotPickToLoadout(baseLoadout, slotVal, cand, custCaps, undecided);
+          const next = applySlotPickToLoadout(baseLoadout, slotVal, cand, custCaps, undecided, null);
           if (!next) return;
           const sig = loadoutSignature(next);
           if (seenSig.has(sig)) return;
@@ -2507,12 +2936,12 @@ async function runExplore() {
           `予備絞り込み ${si + 1}/${nSlots}（${slotShortLabel(slotVal)}）`
         );
         if (!res) return;
+        totalEvaluated += res.length;
         const itemByKey = Object.fromEntries(items.map(x => [x.key, x]));
         const sortedRes = [...res].sort((a, b) => b.avg - a.avg);
         const ranked = sortedRes.slice(0, topK).map((r, rank) => ({
           cand: itemByKey[r.key].cand, rank,
         }));
-        // カスタム上限到達時に組み合わせが枯渇しないよう，素のカード上位 2 件と現在カードも残す
         const uncustTop = sortedRes
           .map(r => itemByKey[r.key].cand)
           .filter(cd => !Object.values(cd.customizations || {}).some(v => Number(v) > 0))
@@ -2526,29 +2955,24 @@ async function runExplore() {
         screenedPerSlot.push({ slotVal, list: ranked });
       }
 
-      // 層ごとにランク和上位 MAX_COMBOS 件のみ残して直積生成（16枠全選択でも組合せ爆発しない）
       const MAX_COMBOS = nSlots >= 6 ? 250 : 400;
-      let layer = [{ picks: [], loadout: baseLoadout, rankSum: 0 }];
+      let layer = [{ loadout: baseLoadout, rankSum: 0 }];
       for (let idx = 0; idx < nSlots; idx++) {
         if (EXPLORE_RUN_ID !== sessionId) return;
         const { slotVal, list } = screenedPerSlot[idx];
         prog.textContent = `組合せ生成中（層 ${idx + 1}/${nSlots}・${slotShortLabel(slotVal)}・候補 ${layer.length} 件）...`;
         await new Promise(r => setTimeout(r, 0));
-        const undecided = idx + 1 < nSlots ? new Set(selectedSlots.slice(idx + 1)) : null;
+        const undecided = idx + 1 < nSlots ? new Set(workSlots.slice(idx + 1)) : null;
         const nextLayer = [];
         const seenLayerSig = new Set();
         for (const st of layer) {
           for (const entry of list) {
-            const next = applySlotPickToLoadout(st.loadout, slotVal, entry.cand, custCaps, undecided);
+            const next = applySlotPickToLoadout(st.loadout, slotVal, entry.cand, custCaps, undecided, stealOpts);
             if (!next) continue;
             const sig = loadoutSignature(next);
             if (seenLayerSig.has(sig)) continue;
             seenLayerSig.add(sig);
-            nextLayer.push({
-              picks: [...st.picks, { slotVal, name: entry.cand.name, customizations: entry.cand.customizations }],
-              loadout: next,
-              rankSum: st.rankSum + entry.rank,
-            });
+            nextLayer.push({ loadout: next, rankSum: st.rankSum + entry.rank });
           }
         }
         nextLayer.sort((a, b) => a.rankSum - b.rankSum);
@@ -2559,54 +2983,56 @@ async function runExplore() {
         }
       }
 
-      const seenSig = new Set();
-      finalItems.push(baseItem);
-      seenSig.add(loadoutSignature(baseLoadout));
-      let idxKey = 0;
-      for (const cb of layer) {
-        if (finalItems.length >= MAX_COMBOS + 1) break;
+      const gridItems = [];
+      const seenGrid = new Set([loadoutSignature(baseLoadout)]);
+      layer.forEach((cb, gi) => {
         const sig = loadoutSignature(cb.loadout);
-        if (seenSig.has(sig)) continue;
-        seenSig.add(sig);
-        finalItems.push({
-          key: `g_${idxKey++}`, id: 0, isBase: false,
-          name: cb.picks.map(p => p.name).join(" / "),
-          picks: cb.picks, loadout: cb.loadout,
+        if (seenGrid.has(sig)) return;
+        seenGrid.add(sig);
+        gridItems.push({ key: `g_${gi}`, id: 0, loadout: cb.loadout });
+      });
+      const gridRes = await evalExploreBatch(sessionId, gridItems, stage, seed, runsPer, `総当たり評価（${nSlots} 枠）`);
+      if (!gridRes) return;
+      totalEvaluated += gridRes.length;
+      const gByKey = Object.fromEntries(gridItems.map(x => [x.key, x]));
+      candidateLoadouts = [...gridRes]
+        .filter(r => gByKey[r.key])
+        .sort((a, b) => b.avg - a.avg)
+        .map(r => ({ loadout: gByKey[r.key].loadout, estAvg: r.avg }));
+
+      // 上位 1 位にカスタム再配分も試して追加
+      if (candidateLoadouts.length) {
+        const realloc = await reallocateCustomizations({
+          sessionId, bestLoadout: candidateLoadouts[0].loadout, selectedCardSlots, custMode,
+          custCaps, fixedCustCounts, maxTotalSelectedCust, custGainBySlot,
+          stage, seed: (seed + 400009) >>> 0, runsPer, label: "総当たり仕上げ",
         });
+        if (!realloc) return;
+        totalEvaluated += realloc.evals;
+        if (realloc.changed) candidateLoadouts.unshift({ loadout: realloc.loadout, estAvg: Infinity });
       }
-      finalResults = await evalExploreBatch(
-        sessionId, finalItems, stage, seed, runsPer,
-        `総当たり本評価（${nSlots} 枠）`
-      );
-      if (!finalResults) return;
-      summaryPrefix = `予備絞り込み＋総当たり（${nSlots} 枠）：最終 ${finalResults.length} 組合せ`;
+      summaryPrefix = `予備絞り込み＋総当たり（${nSlots} 枠）：計 ${totalEvaluated} 回評価`;
     } else {
-      // ===== 複数枠：ビームサーチ（上位 5 / 8 残し・多枠＆巨大候補時は自動事前絞り込み） =====
+      // ===== 複数枠：ビームサーチ（上位 5 / 8 残し＋カスタム奪取＆仕上げ再配分） =====
       const beamWidth = multiAlgo === "beam8" ? 8 : 5;
       const nSlots = slotPools.length;
-      const midRuns = nSlots >= 8
-        ? Math.max(20, Math.min(runsPer, Math.round(runsPer * 0.25)))
-        : nSlots >= 5
-          ? Math.max(30, Math.min(runsPer, Math.round(runsPer * 0.35)))
-          : Math.max(40, Math.min(runsPer, Math.round(runsPer * 0.5)));
+      const midRuns = Math.max(60, Math.min(runsPer, Math.round(runsPer * (nSlots >= 8 ? 0.4 : 0.5))));
       const maxStepExpand = nSlots >= 6 ? 260 : 420;
-      let beam = [{ loadout: baseLoadout, picks: [] }];
-      let totalEvaluated = 0;
+      let beam = [{ loadout: baseLoadout }];
 
       for (let si = 0; si < nSlots; si++) {
         if (EXPLORE_RUN_ID !== sessionId) return;
         const { slotVal, cands } = slotPools[si];
         const isLast = si === nSlots - 1;
-        const undecided = isLast ? null : new Set(selectedSlots.slice(si + 1));
+        const undecided = isLast ? null : new Set(workSlots.slice(si + 1));
 
-        // 展開数（beam × cands）が大きくなりすぎる場合は，最良ビーム基準で有力候補に絞ってから全ビームへ展開する
         let activeCands = cands;
         if (beam.length > 1 && beam.length * cands.length > maxStepExpand) {
-          const preRuns = Math.max(20, Math.min(midRuns, 35));
+          const preRuns = Math.max(60, Math.min(midRuns, 80));
           const preItems = [];
           const seenPre = new Set();
           cands.forEach((cand, ci) => {
-            const next = applySlotPickToLoadout(beam[0].loadout, slotVal, cand, custCaps, undecided);
+            const next = applySlotPickToLoadout(beam[0].loadout, slotVal, cand, custCaps, undecided, stealOpts);
             if (!next) return;
             const sig = loadoutSignature(next);
             if (seenPre.has(sig)) return;
@@ -2631,7 +3057,6 @@ async function runExplore() {
               picked.push(cd);
             };
             for (const r of sortedPre.slice(0, keepN)) addPick(preByKey[r.key].cand);
-            // カスタム上限対策として素のカード上位 8 件と現在カードも確実に残す
             for (const r of sortedPre) {
               if (picked.length >= keepN + 8) break;
               const cd = preByKey[r.key].cand;
@@ -2645,20 +3070,14 @@ async function runExplore() {
         const stepItems = [];
         const seenSig = new Set();
         let kSeq = 0;
-
         for (const state of beam) {
           for (const cand of activeCands) {
-            const next = applySlotPickToLoadout(state.loadout, slotVal, cand, custCaps, undecided);
+            const next = applySlotPickToLoadout(state.loadout, slotVal, cand, custCaps, undecided, stealOpts);
             if (!next) continue;
             const sig = loadoutSignature(next);
             if (seenSig.has(sig)) continue;
             seenSig.add(sig);
-            const nextPicks = [...state.picks, { slotVal, name: cand.name, customizations: cand.customizations }];
-            stepItems.push({
-              key: `b${si}_${kSeq++}`, id: cand.id, isBase: false,
-              name: nextPicks.map(p => p.name).join(" / "),
-              picks: nextPicks, loadout: next,
-            });
+            stepItems.push({ key: `b${si}_${kSeq++}`, id: cand.id, loadout: next });
           }
         }
         await new Promise(r => setTimeout(r, 0));
@@ -2668,72 +3087,61 @@ async function runExplore() {
           return;
         }
 
+        const stepRes = await evalExploreBatch(
+          sessionId, stepItems, stage, seed + (si + 1) * 10000, isLast ? runsPer : midRuns,
+          `ビーム探索 ${si + 1}/${nSlots}（${slotShortLabel(slotVal)}・上位${beamWidth}残し）`
+        );
+        if (!stepRes) return;
+        totalEvaluated += stepRes.length;
+        const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
+        const sortedStep = [...stepRes].sort((a, b) => b.avg - a.avg);
         if (!isLast) {
-          const res = await evalExploreBatch(
-            sessionId, stepItems, stage, seed + (si + 1) * 10000, midRuns,
-            `ビーム探索 ${si + 1}/${nSlots}（${slotShortLabel(slotVal)}・上位${beamWidth}残し）`
-          );
-          if (!res) return;
-          totalEvaluated += res.length;
-          const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
-          const topStates = [...res].sort((a, b) => b.avg - a.avg).slice(0, beamWidth).map(r => ({
-            loadout: byKey[r.key].loadout,
-            picks: byKey[r.key].picks,
-          }));
-          beam = topStates.length ? topStates : beam;
+          beam = sortedStep.slice(0, beamWidth).map(r => ({ loadout: byKey[r.key].loadout }));
         } else {
-          // 最終ステップ：候補が多い場合は一旦 midRuns で上位 40 に絞ってから full runsPer で精密比較
-          const needRefine = stepItems.length > 160 && midRuns < runsPer;
-          if (needRefine) {
-            const preRes = await evalExploreBatch(
-              sessionId, stepItems, stage, seed + 90000, midRuns,
-              `ビーム探索 ${si + 1}/${nSlots} 粗評価（${slotShortLabel(slotVal)}）`
-            );
-            if (!preRes) return;
-            totalEvaluated += preRes.length;
-            const byKey = Object.fromEntries(stepItems.map(x => [x.key, x]));
-            const topItems = [...preRes].sort((a, b) => b.avg - a.avg).slice(0, 40).map(r => byKey[r.key]);
-            const seenFinal = new Set([loadoutSignature(baseLoadout)]);
-            finalItems = [baseItem];
-            for (const it of topItems) {
-              const sig = loadoutSignature(it.loadout);
-              if (seenFinal.has(sig)) continue;
-              seenFinal.add(sig);
-              finalItems.push(it);
-            }
-            finalResults = await evalExploreBatch(
-              sessionId, finalItems, stage, seed, runsPer,
-              `最終精密評価（上位 ${finalItems.length - 1} 組合せ）`
-            );
-            if (!finalResults) return;
-            totalEvaluated += finalResults.length;
-          } else {
-            const seenFinal = new Set([loadoutSignature(baseLoadout)]);
-            finalItems = [baseItem];
-            for (const it of stepItems) {
-              const sig = loadoutSignature(it.loadout);
-              if (seenFinal.has(sig)) continue;
-              seenFinal.add(sig);
-              finalItems.push(it);
-            }
-            finalResults = await evalExploreBatch(
-              sessionId, finalItems, stage, seed, runsPer,
-              `ビーム探索 ${si + 1}/${nSlots} 最終評価（${slotShortLabel(slotVal)}）`
-            );
-            if (!finalResults) return;
-            totalEvaluated += finalResults.length;
-          }
+          candidateLoadouts = sortedStep.map(r => ({ loadout: byKey[r.key].loadout, estAvg: r.avg }));
         }
       }
-      summaryPrefix = `ビームサーチ（上位${beamWidth}残し・${nSlots} 枠）：計 ${totalEvaluated} 回評価・最終 ${finalResults.length} 組合せ`;
+
+      if (candidateLoadouts.length) {
+        const realloc = await reallocateCustomizations({
+          sessionId, bestLoadout: candidateLoadouts[0].loadout, selectedCardSlots, custMode,
+          custCaps, fixedCustCounts, maxTotalSelectedCust, custGainBySlot,
+          stage, seed: (seed + 400009) >>> 0, runsPer, label: "ビーム仕上げ",
+        });
+        if (!realloc) return;
+        totalEvaluated += realloc.evals;
+        if (realloc.changed) candidateLoadouts.unshift({ loadout: realloc.loadout, estAvg: Infinity });
+      }
+      summaryPrefix = `ビームサーチ（上位${beamWidth}残し・${nSlots} 枠）：計 ${totalEvaluated} 回評価`;
     }
+
+    // ===== 最終ホールドアウト精密検証（探索とは別シード・高試行回数で上位候補を確定） =====
+    const holdoutTopN = selectedSlots.length === 1 ? 25 : 20;
+    const holdoutRuns = Math.min(1000, Math.max(500, runsPer * 2));
+    const holdoutSeed = (seed + 777777) >>> 0;
+    const finalItems = [baseItem];
+    const seenFinal = new Set([loadoutSignature(baseLoadout)]);
+    let fSeq = 0;
+    for (const entry of candidateLoadouts) {
+      if (finalItems.length >= holdoutTopN + 1) break;
+      const sig = loadoutSignature(entry.loadout);
+      if (seenFinal.has(sig)) continue;
+      seenFinal.add(sig);
+      finalItems.push(makeFinalItem(`f_${fSeq++}`, entry.loadout));
+    }
+
+    const finalResults = await evalExploreBatch(
+      sessionId, finalItems, stage, holdoutSeed, holdoutRuns,
+      `最終別シード精密検証（上位 ${finalItems.length - 1} 候補）`
+    );
+    if (!finalResults) return;
 
     if (EXPLORE_RUN_ID !== sessionId) return;
     EXPLORE_ITEMS_MAP = Object.fromEntries(finalItems.map(x => [x.key, x]));
     const base = finalResults.find(r => r.key === "current");
     const baseAvg = base ? base.avg : 0;
     const sorted = [...finalResults].sort((a, b) => b.avg - a.avg);
-    const tbody = sorted.slice(0, 60).map((r, i) => {
+    const tbody = sorted.map((r, i) => {
       const itemMeta = EXPLORE_ITEMS_MAP[r.key] || { name: r.key, isBase: false, picks: [] };
       const diff = r.avg - baseAvg;
       const diffCls = diff > 0 ? "text-emerald-700 font-bold" : diff < 0 ? "text-rose-600" : "text-slate-500";
@@ -2752,7 +3160,10 @@ async function runExplore() {
       `;
     }).join("");
     document.querySelector("#expTable tbody").innerHTML = tbody;
-    prog.textContent = `完了：${summaryPrefix}（上位 ${Math.min(60, sorted.length)} 件を表示）`;
+    const topMeta = sorted.length ? EXPLORE_ITEMS_MAP[sorted[0].key] : null;
+    const topCust = topMeta?.loadout ? countCustomizedByCategory(topMeta.loadout) : null;
+    const custSummary = topCust ? `（1位カスタム：通常 ${topCust.produce}・サポカ ${topCust.support}・固有 ${topCust.pIdol}）` : "";
+    prog.textContent = `完了：${summaryPrefix} → 上位 ${sorted.length} 件を別シード ${holdoutRuns} 回で精密検証済み${custSummary}`;
   } catch (e) {
     showToast("探索エラー: " + e.message, "error");
   } finally {
