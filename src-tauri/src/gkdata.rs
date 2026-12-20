@@ -26,6 +26,8 @@ use crate::paths;
 /// 同梱 CSV を取得した時点の gakumas-tools コミット SHA．
 pub const BUNDLED_COMMIT: &str = "be37b035f5e59be5b47a183bbebc55684c3367af";
 const APP_REPO: &str = "Shuuuuuuma/RehearsalTools";
+/// CSV・画像の取得元リポジトリ（両方の最新コミット日時を比較し，より新しい方を優先して取得する）
+const DATA_REPOS: &[&str] = &["unoeins/gakumas-tools", "gakumas-tools/gakumas-tools"];
 
 /// 管理対象の全 CSV ファイル名（gakumas-data/csv/ に対応）．
 pub const CSV_FILES: &[&str] = &[
@@ -117,6 +119,7 @@ pub fn status() -> Value {
     };
     json!({
         "source": if cached { "cached" } else { "bundled" },
+        "repo": meta["repo"].as_str().unwrap_or("gakumas-tools/gakumas-tools"),
         "commit_sha": commit_sha,
         "short_sha": &commit_sha[..commit_sha.len().min(7)],
         "commit_date": meta["commit_date"].as_str().unwrap_or(""),
@@ -253,57 +256,104 @@ fn https_get_with_timeout(host: &str, path: &str, accept: Option<&str>, recv_tim
     }
 }
 
-/// GitHub 上の gakumas-data/csv の最新コミットを確認し，更新があれば全 18 CSV を取得・保存する．
-pub fn check_and_update(force: bool) -> Result<Value, String> {
-    let (code, body) = https_get(
-        "api.github.com",
-        "/repos/gakumas-tools/gakumas-tools/commits?path=packages/gakumas-data/csv&per_page=1",
-        Some("application/vnd.github+json"),
-    )?;
+#[derive(Clone, Debug)]
+struct RepoCommit {
+    repo: String,
+    sha: String,
+    date: String,
+    message: String,
+}
+
+fn fetch_latest_csv_commit(repo: &str) -> Result<RepoCommit, String> {
+    let api_path = format!("/repos/{repo}/commits?path=packages/gakumas-data/csv&per_page=1");
+    let (code, body) = https_get("api.github.com", &api_path, Some("application/vnd.github+json"))?;
     if code != 200 {
-        return Err(format!("GitHub API から最新情報を取得できませんでした（HTTP {code}）"));
+        return Err(format!("{repo} の最新コミット取得に失敗しました（HTTP {code}）"));
     }
-    let commits: Value = serde_json::from_slice(&body).map_err(|e| format!("GitHub 応答の解析失敗: {e}"))?;
+    let commits: Value = serde_json::from_slice(&body).map_err(|e| format!("{repo} の GitHub 応答解析失敗: {e}"))?;
     let latest = commits
         .as_array()
         .and_then(|a| a.first())
-        .ok_or_else(|| "コミット情報が見つかりませんでした".to_string())?;
+        .ok_or_else(|| format!("{repo} のコミット情報が見つかりませんでした"))?;
     let sha = latest["sha"].as_str().ok_or_else(|| "コミット SHA が取得できません".to_string())?.to_string();
-    let commit_date = latest["commit"]["committer"]["date"].as_str().unwrap_or("").to_string();
-    let commit_msg = latest["commit"]["message"]
+    let date = latest["commit"]["committer"]["date"].as_str().unwrap_or("").to_string();
+    let message = latest["commit"]["message"]
         .as_str()
         .unwrap_or("")
         .lines()
         .next()
         .unwrap_or("")
         .to_string();
+    Ok(RepoCommit { repo: repo.to_string(), sha, date, message })
+}
+
+/// GitHub 上の unoeins/gakumas-tools と gakumas-tools/gakumas-tools の最新コミットを比較し，
+/// より新しい方を優先して全 18 CSV を取得・保存する（片方に無い CSV はもう片方／同梱へフォールバック）．
+pub fn check_and_update(force: bool) -> Result<Value, String> {
+    let mut found: Vec<RepoCommit> = Vec::new();
+    let mut last_err = String::new();
+    for &repo in DATA_REPOS {
+        match fetch_latest_csv_commit(repo) {
+            Ok(rc) => found.push(rc),
+            Err(e) => last_err = e,
+        }
+    }
+    if found.is_empty() {
+        return Err(if last_err.is_empty() {
+            "GitHub API から最新情報を取得できませんでした".into()
+        } else {
+            last_err
+        });
+    }
+    // コミット日時（ISO-8601 UTC）が最も新しいリポジトリを優先
+    found.sort_by(|a, b| b.date.cmp(&a.date));
+    let primary = found[0].clone();
+    let fallback = found.get(1).cloned();
 
     let current = status();
     let cur_sha = current["commit_sha"].as_str().unwrap_or("");
-    if !force && cur_sha == sha {
+    let cur_repo = current["repo"].as_str().unwrap_or("");
+    let short_repo = primary.repo.split('/').next().unwrap_or(&primary.repo);
+    if !force && cur_sha == primary.sha && cur_repo == primary.repo {
         return Ok(json!({
             "updated": false,
             "up_to_date": true,
-            "message": format!("すでに最新データです（{}）", &sha[..sha.len().min(7)]),
+            "message": format!("すでに最新データです（{short_repo} / {}）", &primary.sha[..primary.sha.len().min(7)]),
             "meta": current,
         }));
     }
 
-    // 18 個の CSV を最大 4 並列で取得（すべて成功した場合のみキャッシュを差し替える）
+    // 18 個の CSV を最大 4 並列で取得（primary で 404 のファイルは fallback → 同梱へフォールバック）
     let mut downloaded: HashMap<String, String> = HashMap::with_capacity(CSV_FILES.len());
     let chunks: Vec<Vec<&str>> = CSV_FILES.chunks(5).map(|c| c.to_vec()).collect();
     let mut handles = Vec::new();
     for chunk in chunks {
-        let sha = sha.clone();
+        let primary = primary.clone();
+        let fallback = fallback.clone();
         handles.push(std::thread::spawn(move || -> Result<Vec<(String, String)>, String> {
             let mut part = Vec::new();
             for name in chunk {
-                let path = format!("/gakumas-tools/gakumas-tools/{sha}/packages/gakumas-data/csv/{name}");
-                let (c, bytes) = https_get("raw.githubusercontent.com", &path, None)?;
-                if c != 200 {
+                let p_path = format!("/{}/{}/packages/gakumas-data/csv/{name}", primary.repo, primary.sha);
+                let (c, bytes) = https_get("raw.githubusercontent.com", &p_path, None)?;
+                let text = if c == 200 {
+                    String::from_utf8(bytes).map_err(|_| format!("{name} の UTF-8 変換に失敗しました"))?
+                } else if c == 404 {
+                    // 片方のリポジトリに未存在の CSV（例: unoeins 側の previews.csv）はフォールバック取得
+                    let mut fb_text = None;
+                    if let Some(fb) = &fallback {
+                        let fb_path = format!("/{}/{}/packages/gakumas-data/csv/{name}", fb.repo, fb.sha);
+                        if let Ok((200, fb_bytes)) = https_get("raw.githubusercontent.com", &fb_path, None) {
+                            if let Ok(s) = String::from_utf8(fb_bytes) {
+                                if !s.trim().is_empty() {
+                                    fb_text = Some(s);
+                                }
+                            }
+                        }
+                    }
+                    fb_text.or_else(|| bundled_csv(name)).ok_or_else(|| format!("{name} の取得に失敗しました（HTTP 404）"))?
+                } else {
                     return Err(format!("{name} の取得に失敗しました（HTTP {c}）"));
-                }
-                let text = String::from_utf8(bytes).map_err(|_| format!("{name} の UTF-8 変換に失敗しました"))?;
+                };
                 if text.trim().is_empty() {
                     return Err(format!("{name} が空でした"));
                 }
@@ -326,9 +376,10 @@ pub fn check_and_update(force: bool) -> Result<Value, String> {
     }
 
     let meta = json!({
-        "commit_sha": sha,
-        "commit_date": commit_date,
-        "commit_message": commit_msg,
+        "repo": primary.repo,
+        "commit_sha": primary.sha,
+        "commit_date": primary.date,
+        "commit_message": primary.message,
         "updated_at": Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
     });
     fs::write(meta_path(), serde_json::to_string_pretty(&meta).unwrap_or_default())
@@ -342,7 +393,7 @@ pub fn check_and_update(force: bool) -> Result<Value, String> {
     Ok(json!({
         "updated": true,
         "up_to_date": true,
-        "message": format!("最新データへ更新しました（{}）", &sha[..sha.len().min(7)]),
+        "message": format!("最新データへ更新しました（{short_repo} / {}）", &primary.sha[..primary.sha.len().min(7)]),
         "meta": status(),
     }))
 }
@@ -402,12 +453,14 @@ pub fn get_image(kind: &str, name: &str, idol_id: Option<&str>) -> Result<Vec<u8
     }
 
     for cand in candidates {
-        let path = format!("/gakumas-tools/gakumas-tools/master/packages/gakumas-images/images/{remote_sub}/{cand}");
-        if let Ok((200, bytes)) = https_get("raw.githubusercontent.com", &path, None) {
-            if !bytes.is_empty() {
-                let _ = fs::create_dir_all(&cache_dir);
-                let _ = fs::write(&cache_file, &bytes);
-                return Ok(bytes);
+        for &repo in DATA_REPOS {
+            let path = format!("/{repo}/master/packages/gakumas-images/images/{remote_sub}/{cand}");
+            if let Ok((200, bytes)) = https_get("raw.githubusercontent.com", &path, None) {
+                if !bytes.is_empty() {
+                    let _ = fs::create_dir_all(&cache_dir);
+                    let _ = fs::write(&cache_file, &bytes);
+                    return Ok(bytes);
+                }
             }
         }
     }

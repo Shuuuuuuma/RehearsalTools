@@ -791,7 +791,10 @@ async function applyRuntime(meta) {
 function renderDataBadge(meta) {
   const badge = document.getElementById("dataBadge");
   const isCached = meta?.source === "cached";
-  badge.textContent = isCached ? `更新済 (${meta.short_sha || "-"})` : `同梱データ (${meta?.short_sha || "-"})`;
+  const shortRepo = (meta?.repo || "").split("/")[0];
+  badge.textContent = isCached
+    ? `更新済 (${shortRepo ? shortRepo + "/" : ""}${meta.short_sha || "-"})`
+    : `同梱データ (${meta?.short_sha || "-"})`;
   badge.className = "px-2 py-0.5 rounded-full border font-semibold " +
     (isCached ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-slate-100 text-slate-700 border-slate-300");
   const cards = GK.data.SkillCards.getAll().length;
@@ -1012,7 +1015,8 @@ function renderStageList(pruneIfChanged = false) {
   }
   sel.innerHTML = list.map(s => {
     const p = PLAN_LABELS[s.plan] || s.plan;
-    return `<option value="${s.id}">${esc(s.name)} [${p}]</option>`;
+    const prevMark = s.preview ? "*" : "";
+    return `<option value="${s.id}">${esc(s.name)}${prevMark} [${p}]</option>`;
   }).join("");
   if (list.some(s => String(s.id) === String(LOADOUT.stageId))) {
     sel.value = String(LOADOUT.stageId);
