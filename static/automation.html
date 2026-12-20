@@ -44,7 +44,11 @@
       <p class="text-xs text-slate-500">ホットキー：<b>Ctrl+Shift+A</b> 開始 ／ <b>Ctrl+Shift+Q</b> 中断 ／ <b>Ctrl+Shift+S</b> スクショ（保存＋クリップボード）</p>
     </div>
     <div id="envBadges" class="flex flex-wrap gap-1.5 items-center text-xs"></div>
-    <a href="/" class="text-xs text-pink-700 hover:underline">集計ダッシュボードへ →</a>
+    <div class="flex items-center gap-2.5 text-xs">
+      <a href="/simulator" class="font-bold text-indigo-700 hover:underline">🧮 シミュレーターへ →</a>
+      <button onclick="fetch('/api/window/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:'/simulator'})})" class="border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-md font-semibold" title="シミュレーターを別ウィンドウで横に並べて開きます">🪟 別窓</button>
+      <a href="/" class="text-pink-700 hover:underline">📊 集計ダッシュボードへ →</a>
+    </div>
   </div>
 
   <!-- タブ -->
@@ -278,6 +282,7 @@
         <li><b>CSV の保存</b>：「📁 セッション」タブの「CSV: 全項目／9列（gktools用）／統計」，またはダッシュボードの「💾 CSV」．
           「9列（gktools用）」は <a href="https://gktools.unoeins.org/rehearsal" target="_blank" rel="noopener">gktools のリハーサル集計</a> にそのまま読み込めます．</li>
         <li>周回結果は <code>sessions\日時\</code> フォルダにもあります（結果画面のスクショ・CSV・統計）．「フォルダを開く」ですぐ開けます．グラフは「グラフ」ボタンでこの画面に表示します．</li>
+        <li><b>コンテストシミュレーター</b>（右上のリンク）では，アプリ内でローカル並列シミュレーション・パラメータ最適化・入れ替え探索を実行し，自動周回で集めた実測データと直接比較できます．カード・Pアイテム・ステージのデータは画面上部の「🔄 最新データ確認」から自動更新できます．</li>
       </ul>
 
       <h3 id="g-merge">6. 編成を変えたとき（セッションの結合）</h3>

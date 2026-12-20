@@ -12,6 +12,7 @@ mod checks;
 mod config;
 mod dashboard;
 mod detector;
+mod gkdata;
 mod hotkeys;
 mod imgproc;
 mod ocr;
@@ -19,6 +20,7 @@ mod paths;
 mod runner;
 mod session;
 mod storage;
+mod watcher;
 mod winapi;
 mod winocr;
 
@@ -32,19 +34,29 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::storage::StageScores;
 
-/// 画面の HTML．開発時は編集がすぐ反映されるようファイルから読む．
-fn page(name: &str) -> Option<String> {
+/// 画面の HTML / JS．開発時は編集がすぐ反映されるようファイルから読む．
+fn asset(name: &str) -> Option<(&'static str, String)> {
+    let ct = if name.ends_with(".js") {
+        "application/javascript; charset=utf-8"
+    } else {
+        "text/html; charset=utf-8"
+    };
     #[cfg(debug_assertions)]
     {
-        std::fs::read_to_string(paths::data_root().join("static").join(name)).ok()
+        let body = std::fs::read_to_string(paths::data_root().join("static").join(name)).ok()?;
+        Some((ct, body))
     }
     #[cfg(not(debug_assertions))]
     {
-        match name {
-            "index.html" => Some(include_str!("../../static/index.html").to_string()),
-            "automation.html" => Some(include_str!("../../static/automation.html").to_string()),
-            _ => None,
-        }
+        let body = match name {
+            "index.html" => include_str!("../../static/index.html"),
+            "automation.html" => include_str!("../../static/automation.html"),
+            "simulator.html" => include_str!("../../static/simulator.html"),
+            "gk-engine.js" => include_str!("../../static/gk-engine.js"),
+            "gk-worker.js" => include_str!("../../static/gk-worker.js"),
+            _ => return None,
+        };
+        Some((ct, body.to_string()))
     }
 }
 
@@ -88,10 +100,13 @@ fn serve(app: &api::App, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         let name = match path.as_str() {
             "/" | "/index.html" => "index.html",
             "/automation" | "/automation.html" => "automation.html",
+            "/simulator" | "/simulator.html" => "simulator.html",
+            "/gk-engine.js" => "gk-engine.js",
+            "/gk-worker.js" => "gk-worker.js",
             _ => "",
         };
-        page(name)
-            .map(|html| api::Resp { status: 200, content_type: "text/html; charset=utf-8", body: html.into_bytes() })
+        asset(name)
+            .map(|(ct, body)| api::Resp { status: 200, content_type: ct, body: body.into_bytes() })
             .ok_or((404, "見つかりません".to_string()))
     };
     let r = r.unwrap_or_else(|(code, msg)| api::error_response(code, &msg));
@@ -130,6 +145,7 @@ fn main() {
         let config = config.clone();
         dashboard::AutoResultScanner::new(storage.clone(), Box::new(move || config::s(&config.get()["capture_method"]).to_string()))
     };
+    let watcher = watcher::HandWatcher::new(config.clone());
 
     // ホットキー：Ctrl+Shift+A 開始 / Ctrl+Shift+Q 中断 / Ctrl+Shift+S スクショ
     let registered = Arc::new(Mutex::new(Vec::new()));
@@ -153,7 +169,7 @@ fn main() {
         hotkeys::start(actions, registered.clone());
     }
 
-    let app = Arc::new(api::App::new(config, runner, storage, scanner, registered));
+    let app = Arc::new(api::App::new(config, runner, storage, scanner, watcher, registered));
     let proto_app = app.clone();
 
     tauri::Builder::default()
@@ -180,10 +196,19 @@ fn main() {
             let url = WebviewUrl::CustomProtocol("app://localhost/automation".parse().unwrap());
             let w = WebviewWindowBuilder::new(handle, "main", url)
                 .title("学マス リハーサル自動周回＆スコア集計ツール")
-                .inner_size(1440.0, 920.0)
+                .inner_size(1360.0, 780.0)
                 // CSV のドラッグ＆ドロップを画面側（HTML）で受け取る
                 .disable_drag_drop_handler()
                 .build()?;
+            // モニターの作業領域（タスクバーを除く）に必ず収まるサイズへ調整する
+            if let Ok(Some(mon)) = w.current_monitor() {
+                let scale = mon.scale_factor().max(1.0);
+                let wa = mon.work_area();
+                let max_w = (wa.size.width as f64 / scale - 24.0).max(960.0);
+                let max_h = (wa.size.height as f64 / scale - 48.0).max(600.0);
+                let _ = w.set_size(tauri::LogicalSize::new(1440.0_f64.min(max_w), 900.0_f64.min(max_h)));
+                let _ = w.center();
+            }
             let _ = app.window.set(w);
             Ok(())
         })

@@ -39,3 +39,7 @@ pub fn sessions_dir() -> PathBuf {
 pub fn screenshot_dir() -> PathBuf {
     data_dir().join("hotkey_screenshots")
 }
+
+pub fn gkdata_dir() -> PathBuf {
+    data_dir().join("gkdata")
+}

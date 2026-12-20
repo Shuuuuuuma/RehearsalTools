@@ -13,6 +13,7 @@ use base64::Engine;
 use image::RgbImage;
 use regex::Regex;
 use serde_json::{json, Value};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::config::{point, regions, s, ConfigStore};
 use crate::dashboard::{self, AutoResultScanner};
@@ -22,10 +23,11 @@ use crate::ocr::ResultReader;
 use crate::runner::AutomationRunner;
 use crate::session::{self, value_cols, Row, Session, SCORE_COLS};
 use crate::storage::ScoreStorage;
-use crate::{paths, winapi};
+use crate::watcher::HandWatcher;
+use crate::{gkdata, paths, winapi};
 
 /// 画面側の表示と合わせる版．
-pub const VERSION: &str = "2026-10-28.1";
+pub const VERSION: &str = "2.1.0";
 
 pub struct Resp {
     pub status: u16,
@@ -91,6 +93,7 @@ pub struct App {
     pub runner: Arc<AutomationRunner>,
     pub storage: Arc<ScoreStorage>,
     pub scanner: Arc<AutoResultScanner>,
+    pub watcher: Arc<HandWatcher>,
     pub hotkeys: Arc<Mutex<Vec<String>>>,
     pub window: OnceLock<tauri::WebviewWindow>,
     lineup_screen: Mutex<Option<RgbImage>>,
@@ -102,9 +105,10 @@ impl App {
         runner: Arc<AutomationRunner>,
         storage: Arc<ScoreStorage>,
         scanner: Arc<AutoResultScanner>,
+        watcher: Arc<HandWatcher>,
         hotkeys: Arc<Mutex<Vec<String>>>,
     ) -> Self {
-        App { config, runner, storage, scanner, hotkeys, window: OnceLock::new(), lineup_screen: Mutex::new(None) }
+        App { config, runner, storage, scanner, watcher, hotkeys, window: OnceLock::new(), lineup_screen: Mutex::new(None) }
     }
 
     fn hwnd(&self) -> Result<winapi::Hwnd, (u16, String)> {
@@ -118,6 +122,50 @@ impl App {
 
     fn reader(&self) -> Result<Arc<ResultReader>, (u16, String)> {
         self.runner.reader().map_err(|e| (500, e))
+    }
+
+    /// シミュレーター／集計ダッシュボード等を別ウィンドウで開く（既にあれば前面化）．
+    fn open_sub_window(&self, path: &str) -> R {
+        let (label, title, clean_path) = match path {
+            "/simulator" | "/simulator.html" => ("sub_simulator", "学マス コンテストシミュレーター", "/simulator"),
+            "/" | "/index.html" => ("sub_dashboard", "学マス リハーサル結果ダッシュボード", "/"),
+            "/automation" | "/automation.html" => ("sub_automation", "学マス リハーサル自動周回", "/automation"),
+            _ => return Err(bad("不正なページ指定です")),
+        };
+        let Some(main_w) = self.window.get() else {
+            return Err((500, "メインウィンドウが初期化されていません".into()));
+        };
+        let handle = main_w.app_handle().clone();
+        if let Some(existing) = handle.get_webview_window(label) {
+            let _ = existing.unminimize();
+            let _ = existing.show();
+            let _ = existing.set_focus();
+            return ok(json!({"ok": true, "reused": true}));
+        }
+        let url_str = format!("app://localhost{clean_path}");
+        let url = WebviewUrl::CustomProtocol(url_str.parse().map_err(|e| (500, format!("{e}")))?);
+        let title = title.to_string();
+        let label = label.to_string();
+        let (w_size, h_size) = if let Ok(Some(mon)) = main_w.current_monitor() {
+            let scale = mon.scale_factor().max(1.0);
+            let wa = mon.work_area();
+            let max_w = (wa.size.width as f64 / scale - 24.0).max(920.0);
+            let max_h = (wa.size.height as f64 / scale - 48.0).max(600.0);
+            (1200.0_f64.min(max_w), 860.0_f64.min(max_h))
+        } else {
+            (1160.0, 780.0)
+        };
+        let h2 = handle.clone();
+        handle
+            .run_on_main_thread(move || {
+                let _ = WebviewWindowBuilder::new(&h2, &label, url)
+                    .title(title)
+                    .inner_size(w_size, h_size)
+                    .disable_drag_drop_handler()
+                    .build();
+            })
+            .map_err(|e| (500, format!("ウィンドウを開けません: {e}")))?;
+        ok(json!({"ok": true, "reused": false}))
     }
 
     /// 保存ダイアログを出してファイルに書く．
@@ -354,7 +402,49 @@ impl App {
                 ok(json!({"success": true}))
             }
 
+            // ================= シミュレーターデータ（gkdata） =================
+            ("GET", ["api", "gkdata", "status"]) => ok(gkdata::status()),
+            ("GET", ["api", "gkdata", "csv_bundle"]) => ok(gkdata::csv_bundle()),
+            ("POST", ["api", "gkdata", "update"]) => {
+                let force = body["force"].as_bool().unwrap_or(false);
+                gkdata::check_and_update(force).map_err(|e| (502, e)).and_then(ok)
+            }
+            ("GET", ["api", "gkdata", "img", kind, name]) => {
+                let idol = query.get("idol").map(String::as_str);
+                let bytes = gkdata::get_image(kind, name, idol)?;
+                Ok(Resp { status: 200, content_type: "image/png", body: bytes })
+            }
+            ("GET", ["api", "ai_profiles"]) => ok(json!({"profiles": gkdata::load_ai_profiles()})),
+            ("POST", ["api", "ai_profiles"]) => {
+                gkdata::save_ai_profiles(&body["profiles"]).map_err(|e| (500, e))?;
+                ok(json!({"ok": true}))
+            }
+
+            // ================= 実機観戦ウォッチャー =================
+            ("POST", ["api", "watcher", "start"]) => {
+                let (cids, idol, region, thr) = parse_watcher_args(&body);
+                self.watcher.start(cids, idol, region, thr).map_err(bad).and_then(ok)
+            }
+            ("POST", ["api", "watcher", "stop"]) => {
+                self.watcher.stop();
+                ok(self.watcher.status())
+            }
+            ("POST", ["api", "watcher", "clear"]) => {
+                self.watcher.clear();
+                ok(self.watcher.status())
+            }
+            ("GET", ["api", "watcher", "status"]) => ok(self.watcher.status()),
+            ("POST", ["api", "watcher", "probe"]) => {
+                let (cids, idol, region, thr) = parse_watcher_args(&body);
+                self.watcher.probe(cids, idol, region, thr).map_err(bad).and_then(ok)
+            }
+            ("GET", ["api", "watcher", "preview"]) => {
+                let bytes = self.watcher.preview_png().ok_or_else(not_found)?;
+                Ok(Resp { status: 200, content_type: "image/png", body: bytes })
+            }
+
             // ================= 画面用の小道具 =================
+            ("POST", ["api", "window", "open"]) => self.open_sub_window(s(&body["path"])),
             ("POST", ["api", "save_text"]) => self.save_dialog(s(&body["name"]), s(&body["content"]).as_bytes()),
             ("POST", ["api", "open_url"]) => {
                 let url = s(&body["url"]);
@@ -534,4 +624,27 @@ impl App {
 
 fn s_str(v: &Value) -> &str {
     v.as_str().unwrap_or("")
+}
+
+fn parse_watcher_args(body: &Value) -> (Vec<i64>, Option<String>, [f64; 4], f32) {
+    let cids: Vec<i64> = body["card_ids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_i64()).collect())
+        .unwrap_or_default();
+    let idol = body["idol_id"]
+        .as_i64()
+        .map(|v| v.to_string())
+        .or_else(|| body["idol_id"].as_str().filter(|s| !s.is_empty()).map(String::from));
+    let r = body["region"].as_array();
+    let region = match r {
+        Some(a) if a.len() == 4 => [
+            a[0].as_f64().unwrap_or(0.05).clamp(0.0, 0.95),
+            a[1].as_f64().unwrap_or(0.68).clamp(0.0, 0.95),
+            a[2].as_f64().unwrap_or(0.90).clamp(0.05, 1.0),
+            a[3].as_f64().unwrap_or(0.28).clamp(0.05, 1.0),
+        ],
+        _ => [0.05, 0.68, 0.90, 0.28],
+    };
+    let thr = body["threshold"].as_f64().unwrap_or(0.60).clamp(0.30, 0.95) as f32;
+    (cids, idol, region, thr)
 }

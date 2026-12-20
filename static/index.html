@@ -46,7 +46,11 @@
           <span>🌸</span> 学マス リハーサル結果スコア分析ダッシュボード
         </h1>
         <p class="text-xs text-slate-500">PC版学マス（ウィンドウ: gakumas）からスコアを自動取得し，ステージ別・キャラ別に統計分析を行います．</p>
-        <a href="/automation" class="text-xs font-bold text-pink-700 hover:underline">🤖 リハーサル自動周回ページへ →</a>
+        <div class="flex flex-wrap items-center gap-3 mt-0.5">
+          <a href="/automation" class="text-xs font-bold text-pink-700 hover:underline">🤖 リハーサル自動周回ページへ →</a>
+          <a href="/simulator" class="text-xs font-bold text-indigo-700 hover:underline">🧮 コンテストシミュレーターへ →</a>
+          <button onclick="fetch('/api/window/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:'/simulator'})})" class="text-[11px] border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-md font-semibold" title="シミュレーターを別ウィンドウで横に並べて開きます">🪟 シミュを別窓で並べる</button>
+        </div>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">

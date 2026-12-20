@@ -1,0 +1,2927 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>学マス コンテストシミュレーター（ローカル）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="/gk-engine.js"></script>
+<style>
+  body { background:#f8fafc; color:#0f172a; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI",Meiryo,sans-serif; }
+  .card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  .num { font-variant-numeric: tabular-nums; }
+  .hidden { display:none !important; }
+  .slot-btn { position:relative; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; transition:all .12s; }
+  .slot-btn:hover { border-color:#db2777; background:#fdf2f8; }
+  .slot-btn.filled { background:#fff; border-color:#cbd5e1; }
+  .tab-btn[aria-selected="true"] { background:#db2777; color:#fff; border-color:#db2777; }
+  .sub-tab[aria-selected="true"] { background:#0284c7; color:#fff; border-color:#0284c7; }
+  .tiles { border-collapse:separate; border-spacing:6px 0; }
+  .tiles th { font-size:11px; color:#64748b; font-weight:600; padding-bottom:2px; }
+  .tiles td { background:#f1f5f9; border-radius:10px; padding:7px 4px; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .tiles .hero { color:#b45309; }
+  .tiles td.hero { background:#fff4e0; }
+  .sheet th, .sheet td { border:1px solid #e2e8f0; padding:4px 7px; }
+  .sheet thead th { background:#f8fafc; position:sticky; top:0; z-index:1; }
+  .plan-sense { background:#fee2e2; color:#b91c1c; border-color:#fecaca; }
+  .plan-logic { background:#dbeafe; color:#1d4ed8; border-color:#bfdbfe; }
+  .plan-anomaly { background:#f3e8ff; color:#7e22ce; border-color:#e9d5ff; }
+  .plan-free { background:#f1f5f9; color:#334155; border-color:#cbd5e1; }
+  .c11n-badges { position:absolute; bottom:1px; left:50%; transform:translateX(-50%); display:flex; gap:2px; z-index:2; }
+  .c11n-badge {
+    width:17px; height:17px; border-radius:999px; color:#fff; font-size:11px; font-weight:700;
+    display:inline-flex; align-items:center; justify-content:center; line-height:1;
+    font-variant-numeric:tabular-nums;
+  }
+  .c11n-effect { background:#ca5cfe; border:1px solid #e7b5ff; box-shadow:0 0 6px #ca5cfe; }
+  .c11n-cost   { background:#02e28f; border:1px solid #80f5c9; box-shadow:0 0 6px #02e28f; }
+  .c11n-buff   { background:#09bfff; border:1px solid #89e1ff; box-shadow:0 0 6px #09bfff; }
+  .c11n-score  { background:#ff3482; border:1px solid #ff9ac1; box-shadow:0 0 6px #ff3482; }
+  .c11n-genki  { background:#00b1e2; border:1px solid #7cdcf7; box-shadow:0 0 6px #00b1e2; }
+  .pane-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+  .pane-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+  .pane-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+</style>
+</head>
+<body class="p-2 md:p-3 min-h-screen min-[900px]:h-screen min-[900px]:overflow-hidden">
+<div class="max-w-[1680px] mx-auto flex flex-col gap-2.5 min-[900px]:h-full">
+
+  <!-- スリム統合ヘッダー（タイトル・データ更新・ナビ） -->
+  <div class="shrink-0 card px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div class="flex flex-wrap items-center gap-2 min-w-0">
+      <h1 class="text-sm md:text-base font-bold text-slate-800 flex items-center gap-1.5 whitespace-nowrap">
+        <span>🧮</span> コンテストシミュレーター
+      </h1>
+      <span id="dataBadge" class="px-2 py-0.5 rounded-full border font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">データ読込中...</span>
+      <span id="dataSummary" class="text-[11px] text-slate-500"></span>
+      <span id="updateMsg" class="text-[11px] text-emerald-700 font-medium"></span>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="inline-flex items-center gap-1 text-slate-600 cursor-pointer select-none" title="画面を開いた時に自動で最新データを確認します">
+        <input id="autoCheckData" type="checkbox" class="rounded">
+        <span>自動更新</span>
+      </label>
+      <button id="btnUpdateData" onclick="updateGkData(false)" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2.5 py-1 rounded-lg transition-colors">
+        🔄 データ確認
+      </button>
+      <button onclick="updateGkData(true)" class="bg-white hover:bg-slate-50 text-slate-600 border border-slate-300 px-2 py-1 rounded-lg" title="現在のバージョンに関係なく全 CSV を再取得します">
+        再取得
+      </button>
+      <span class="text-slate-300">|</span>
+      <a href="/automation" class="font-bold text-pink-700 hover:underline whitespace-nowrap">🤖 自動周回</a>
+      <a href="/" class="font-bold text-sky-700 hover:underline whitespace-nowrap">📊 ダッシュボード</a>
+      <button onclick="openSubWindow('/')" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2 py-1 rounded-lg whitespace-nowrap" title="集計ダッシュボード（リハーサル結果）を別ウィンドウで横に並べて開きます">🪟 結果を別窓</button>
+    </div>
+  </div>
+
+  <!-- メイン 2 カラム（900px 以上で左右独立スクロールの横並び） -->
+  <div class="flex-1 min-[900px]:min-h-0 grid grid-cols-1 min-[900px]:grid-cols-[minmax(390px,45%)_1fr] xl:grid-cols-[510px_1fr] gap-2.5">
+
+    <!-- ================= 左カラム：編成設定（実行バー上部固定＋下部スクロール） ================= -->
+    <div class="flex flex-col min-w-0 min-[900px]:min-h-0 min-[900px]:h-full gap-2">
+      <!-- 実行バー（左カラム最上部に常時固定） -->
+      <div class="shrink-0 card p-2.5 space-y-1.5 border-pink-200">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="flex items-center gap-1">
+            <span class="font-semibold text-slate-600">試行:</span>
+            <select id="numRuns" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white font-semibold num">
+              <option value="500">500 回</option>
+              <option value="1000">1,000 回</option>
+              <option value="2000" selected>2,000 回</option>
+              <option value="4000">4,000 回</option>
+              <option value="10000">10,000 回</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-1" title="並列実行する WebWorker 数（大きいほど高速ですが CPU 負荷が上がります）">
+            <span class="font-semibold text-slate-600">並列:</span>
+            <select id="workerCount" class="border border-slate-300 rounded-lg px-1.5 py-1.5 bg-white font-semibold num"></select>
+          </label>
+          <button id="btnRun" onclick="runSimulation()" class="flex-1 bg-pink-600 hover:bg-pink-700 text-white font-bold py-2 px-3 rounded-lg shadow-sm transition-colors whitespace-nowrap">
+            ▶ 実行
+          </button>
+          <button id="btnCancel" onclick="cancelSimulation()" class="hidden bg-slate-700 hover:bg-slate-800 text-white font-bold py-2 px-3 rounded-lg">
+            ■ 中断
+          </button>
+        </div>
+        <div id="aiActiveBadge" class="hidden text-[11px] bg-violet-50 border border-violet-200 text-violet-800 rounded-lg px-2 py-1 flex items-center justify-between gap-2">
+          <span id="aiActiveText"></span>
+          <button onclick="resetAiProfile()" class="text-violet-700 underline hover:text-violet-900">標準に戻す</button>
+        </div>
+        <div id="progressWrap" class="hidden space-y-1">
+          <div class="flex justify-between text-[11px] text-slate-600">
+            <span id="progressText">実行中...</span>
+            <span id="progressPct" class="num font-bold">0%</span>
+          </div>
+          <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div id="progressBar" class="h-full bg-pink-500 transition-all duration-100" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane-scroll flex-1 min-[900px]:overflow-y-auto min-[900px]:pr-1 space-y-2 pb-2">
+
+      <!-- 共有 URL ＆ 保存済み編成 -->
+      <div class="card p-2.5 space-y-1.5 text-xs">
+        <div class="flex gap-1.5">
+          <input id="urlInput" type="text" placeholder="gktools の共有 URL（https://gktools.unoeins.org/simulator/?...）を貼り付け" class="flex-1 border border-slate-300 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-pink-500">
+          <button onclick="importFromUrl()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">URL読込</button>
+          <button onclick="copyShareUrl()" class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-medium px-2 py-1 rounded-lg whitespace-nowrap" title="gktools 互換の共有 URL をコピー">🔗 共有</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <select id="savedLoadouts" class="flex-1 min-w-[140px] border border-slate-300 rounded-lg px-2 py-1 bg-white">
+            <option value="">保存済み編成を選択...</option>
+          </select>
+          <button onclick="loadSavedLoadout()" class="border border-slate-300 hover:bg-slate-50 px-2 py-1 rounded-lg">読込</button>
+          <button onclick="saveCurrentLoadout()" class="bg-slate-700 hover:bg-slate-800 text-white px-2 py-1 rounded-lg">💾 保存</button>
+          <button onclick="deleteSavedLoadout()" class="border border-red-200 text-red-600 hover:bg-red-50 px-2 py-1 rounded-lg">削除</button>
+          <button onclick="resetLoadout()" class="border border-slate-300 text-slate-500 hover:bg-slate-50 px-2 py-1 rounded-lg">クリア</button>
+        </div>
+      </div>
+
+      <!-- ステージ選択 -->
+      <div class="card p-2.5 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-bold text-slate-800">🏟 ステージ設定</h2>
+          <div id="stageCatTabs" class="flex flex-wrap gap-1 text-[11px]">
+            <button class="sub-tab px-2 py-0.5 rounded border" data-cat="contest" aria-selected="true">コンテスト</button>
+            <button class="sub-tab px-2 py-0.5 rounded border" data-cat="event">イベント</button>
+            <button class="sub-tab px-2 py-0.5 rounded border" data-cat="idolRoad">アイドルへの道</button>
+            <button class="sub-tab px-2 py-0.5 rounded border" data-cat="custom">カスタム</button>
+          </div>
+        </div>
+        <div id="stageSelectWrap" class="flex gap-1.5 text-xs">
+          <input id="stageSearch" type="text" placeholder="シーズン・名前で絞込" class="w-36 border border-slate-300 rounded-lg px-2 py-1">
+          <select id="stageSelect" class="flex-1 border border-slate-300 rounded-lg px-2 py-1 bg-white font-medium"></select>
+        </div>
+        <div id="customStageForm" class="hidden grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2 rounded-lg border border-slate-200">
+          <label>Vo ターン<input id="csVoT" type="number" min="0" max="30" value="4" class="mt-0.5 w-full border rounded px-2 py-1 num bg-white"></label>
+          <label>Da ターン<input id="csDaT" type="number" min="0" max="30" value="4" class="mt-0.5 w-full border rounded px-2 py-1 num bg-white"></label>
+          <label>Vi ターン<input id="csViT" type="number" min="0" max="30" value="4" class="mt-0.5 w-full border rounded px-2 py-1 num bg-white"></label>
+          <label>Vo 審査比<input id="csVoC" type="number" step="0.01" min="0" max="1" value="0.4" class="mt-0.5 w-full border rounded px-2 py-1 num bg-white"></label>
+          <label>Da 審査比<input id="csDaC" type="number" step="0.01" min="0" max="1" value="0.3" class="mt-0.5 w-full border rounded px-2 py-1 num bg-white"></label>
+          <label>Vi 審査比<input id="csViC" type="number" step="0.01" min="0" max="1" value="0.3" class="mt-0.5 w-full border rounded px-2 py-1 num bg-white"></label>
+        </div>
+        <div id="stageInfo" class="text-xs bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1"></div>
+        <div id="stagePruneMsg" class="hidden text-[11px] bg-sky-50 border border-sky-200 text-sky-800 rounded-lg px-2.5 py-1"></div>
+      </div>
+
+      <!-- ステータス ＆ Pアイドル -->
+      <div class="card p-2.5 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-bold text-slate-800">📊 ステータス ＆ アイドル</h2>
+          <div class="flex items-center gap-2 text-xs">
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input id="enterPercents" type="checkbox" class="rounded">
+              <span>倍率（%）直入力</span>
+            </label>
+            <div class="inline-flex items-center gap-1 text-slate-600">
+              <label for="supportBonus">サポボ%</label>
+              <input id="supportBonus" type="number" step="0.1" min="0" max="100" value="10" class="w-16 border border-slate-300 rounded px-1.5 py-0.5 text-right num bg-white">
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-4 gap-2 text-xs">
+          <div class="space-y-0.5">
+            <div class="flex items-center justify-between">
+              <label for="paramVo" class="font-bold text-rose-600">Vo</label>
+              <span id="multVo" class="text-[11px] text-slate-500 num">-</span>
+            </div>
+            <input id="paramVo" type="number" min="0" value="2700" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-right font-semibold num bg-white">
+          </div>
+          <div class="space-y-0.5">
+            <div class="flex items-center justify-between">
+              <label for="paramDa" class="font-bold text-sky-600">Da</label>
+              <span id="multDa" class="text-[11px] text-slate-500 num">-</span>
+            </div>
+            <input id="paramDa" type="number" min="0" value="2000" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-right font-semibold num bg-white">
+          </div>
+          <div class="space-y-0.5">
+            <div class="flex items-center justify-between">
+              <label for="paramVi" class="font-bold text-amber-600">Vi</label>
+              <span id="multVi" class="text-[11px] text-slate-500 num">-</span>
+            </div>
+            <input id="paramVi" type="number" min="0" value="800" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-right font-semibold num bg-white">
+          </div>
+          <div class="space-y-0.5">
+            <div class="flex items-center justify-between">
+              <label for="paramStamina" class="font-bold text-emerald-700">体力</label>
+              <span id="detectedPlan" class="text-[10px] px-1.5 rounded border">-</span>
+            </div>
+            <input id="paramStamina" type="number" min="1" value="50" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-right font-semibold num bg-white">
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs pt-1 border-t border-slate-100">
+          <span class="text-slate-500 whitespace-nowrap font-semibold">アイドル:</span>
+          <select id="pIdolSelect" class="flex-1 border border-slate-300 rounded-lg px-2 py-1 bg-white"></select>
+        </div>
+      </div>
+
+      <!-- Pアイテム 4 枠 -->
+      <div class="card p-2.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold text-slate-800">🎒 Pアイテム（4枠）</h2>
+          <span id="pItemPower" class="text-[11px] text-slate-500 num"></span>
+        </div>
+        <div id="pItemSlots" class="grid grid-cols-4 gap-1.5"></div>
+      </div>
+
+      <!-- スキルカード メモリー行 -->
+      <div class="card p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold text-slate-800">🃏 スキルカード（メモリー）</h2>
+          <div class="flex items-center gap-2 text-xs">
+            <span id="cardPower" class="text-[11px] text-slate-500 num"></span>
+            <button onclick="addMemoryRow()" class="border border-slate-300 hover:bg-slate-50 px-2 py-0.5 rounded-md">+ 行追加</button>
+          </div>
+        </div>
+        <div id="memoryRows" class="space-y-2"></div>
+        <div id="loadoutWarn" class="hidden text-xs bg-amber-50 border border-amber-300 text-amber-800 rounded-lg p-2"></div>
+        <details class="text-xs text-slate-600 pt-1 border-t border-slate-100">
+          <summary class="cursor-pointer font-semibold hover:text-slate-800">基本カード（自動追加される 8 枚）</summary>
+          <div id="defaultCardsBox" class="mt-1.5 flex flex-wrap gap-1"></div>
+        </details>
+      </div>
+
+      </div><!-- /左カラム スクロール領域 -->
+
+    </div>
+
+    <!-- ================= 右カラム：結果・分析・探索・実測比較（独立スクロール） ================= -->
+    <div class="pane-scroll min-[900px]:overflow-y-auto min-[900px]:pr-1 space-y-2.5 min-w-0 min-[900px]:min-h-0 min-[900px]:h-full">
+
+      <!-- 結果サマリー -->
+      <div class="card p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">📈 シミュレーション結果</h2>
+            <p id="resultMeta" class="text-xs text-slate-500">左側の編成を設定し，「▶ シミュレーション実行」を押してください．</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="btnOptimizeParams" onclick="optimizeParams()" disabled class="bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-800 border border-amber-300 font-bold px-3 py-1.5 rounded-lg">
+              ⚡ パラメータ最適化
+            </button>
+            <button id="btnExportSimCsv" onclick="exportSimCsv()" disabled class="bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 border border-slate-300 font-medium px-3 py-1.5 rounded-lg">
+              💾 スコア CSV 保存
+            </button>
+          </div>
+        </div>
+
+        <table class="tiles w-full table-fixed text-center">
+          <thead><tr><th>最小</th><th>Q1</th><th class="hero">平均</th><th>中央値</th><th>Q3</th><th>最大</th></tr></thead>
+          <tbody><tr id="simTiles"><td>-</td><td>-</td><td class="hero">-</td><td>-</td><td>-</td><td>-</td></tr></tbody>
+        </table>
+
+        <!-- 目標スコア達成率 ＋ パラメータ最適化結果 -->
+        <div class="flex flex-wrap items-center gap-3 text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          <label class="flex items-center gap-1.5">
+            <span class="font-semibold text-slate-700">🎯 目標スコア:</span>
+            <input id="targetScoreInput" type="number" step="1000" min="0" placeholder="例: 80000" class="w-28 border border-slate-300 rounded px-2 py-1 text-right num bg-white">
+          </label>
+          <span id="targetRateText" class="font-bold text-slate-700">目標スコアを入力すると達成率を計算します</span>
+        </div>
+
+        <div id="optBanner" class="hidden bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div id="optText" class="text-amber-900 font-medium"></div>
+          <button onclick="applyOptimizedParams()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 py-1 rounded-lg">この配分を適用</button>
+        </div>
+      </div>
+
+      <!-- 分析タブ切替 -->
+      <div class="flex flex-wrap gap-1.5 text-xs" role="tablist">
+        <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="dist" aria-selected="true">📊 スコア分布</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="compare">⚖ リハーサル実測比較</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="explore">🔎 入れ替え探索</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="stats">📋 カード統計 ＆ ログ</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="ai">🧠 AI キャリブレーション</button>
+      </div>
+
+      <!-- タブ 1: 分布グラフ -->
+      <section id="rtab-dist" class="card p-4 space-y-2">
+        <div class="text-xs text-slate-500">棒グラフにカーソルを合わせるとスコアと累積パーセンタイル（P値）を表示します．</div>
+        <div class="relative w-full" style="height: 380px;"><canvas id="simDistChart"></canvas></div>
+      </section>
+
+      <!-- タブ 2: リハーサル実測比較 -->
+      <section id="rtab-compare" class="hidden card p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">⚖ 自動周回・実測リハーサルとの直接比較</h3>
+            <p class="text-[11px] text-slate-500">このツールで集めたリハーサル実測データと，現在のシミュレーション結果を並べてズレを検証できます．</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select id="cmpSource" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white max-w-[230px]"></select>
+            <select id="cmpStage" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+              <option value="0">ステージ1</option>
+              <option value="1">ステージ2</option>
+              <option value="2">ステージ3</option>
+            </select>
+            <select id="cmpSlot" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+              <option value="0">枠1</option>
+              <option value="1">枠2</option>
+              <option value="2">枠3</option>
+            </select>
+            <button onclick="reloadRehearsalCompare()" class="border border-slate-300 hover:bg-slate-50 px-2.5 py-1.5 rounded-lg">🔄 再読込</button>
+          </div>
+        </div>
+
+        <div id="cmpEmpty" class="text-center text-xs text-slate-400 py-8">
+          比較する実測データとシミュレーション結果の両方があると，ここに比較グラフと差分表が表示されます．
+        </div>
+
+        <div id="cmpContent" class="hidden space-y-3">
+          <div class="overflow-x-auto">
+            <table class="sheet w-full text-xs num text-right" id="cmpTable"></table>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3 items-start">
+            <div>
+              <div class="text-xs font-semibold text-slate-600 mb-1">相対度数（%）重ね合わせ分布（実測 vs シミュ）</div>
+              <div class="relative w-full" style="height: 300px;"><canvas id="cmpChart"></canvas></div>
+            </div>
+            <div>
+              <div class="text-xs font-semibold text-slate-600 mb-1">箱ひげ図 並列比較</div>
+              <div id="cmpBox" class="w-full"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- タブ 3: 入れ替え探索 -->
+      <section id="rtab-explore" class="hidden card p-4 space-y-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800">🔎 カード・Pアイテム入れ替え探索</h3>
+          <p class="text-[11px] text-slate-500">指定した 1 枠を候補と入れ替え，同じ乱数シードで公平に平均スコアを比較します．</p>
+        </div>
+        <div class="flex flex-wrap items-end gap-2 text-xs bg-slate-50 border border-slate-200 rounded-lg p-3">
+          <label class="block">
+            <span class="text-slate-600">入れ替える枠</span>
+            <select id="expSlot" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white"></select>
+          </label>
+          <label class="block">
+            <span class="text-slate-600">候補プール</span>
+            <select id="expPool" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+              <option value="plan_upgraded">現プラン＋フリー（強化済み）</option>
+              <option value="plan_all">現プラン＋フリー（未強化含む）</option>
+              <option value="ssr_upgraded">SSR のみ（強化済み）</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-slate-600">カスタム探索</span>
+            <select id="expCustMode" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+              <option value="max" selected>最大カスタム込み（推奨）</option>
+              <option value="current_only">現カードの全カスタムのみ</option>
+              <option value="all">全カード×全カスタム（網羅）</option>
+              <option value="none">カスタムなし（高速）</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-slate-600">候補あたり試行</span>
+            <select id="expRuns" class="mt-0.5 block border border-slate-300 rounded-lg px-2 py-1.5 bg-white num">
+              <option value="100">100 回（高速）</option>
+              <option value="200" selected>200 回（標準）</option>
+              <option value="500">500 回（高精度）</option>
+            </select>
+          </label>
+          <button id="btnExplore" onclick="runExplore()" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-4 py-1.5 rounded-lg">🔎 探索開始</button>
+          <button id="btnExploreCancel" onclick="cancelExplore()" class="hidden bg-slate-700 text-white font-bold px-3 py-1.5 rounded-lg">■ 中断</button>
+        </div>
+        <div id="expProgress" class="hidden text-xs text-slate-600"></div>
+        <div class="overflow-x-auto max-h-[420px] overflow-y-auto border border-slate-200 rounded-lg">
+          <table class="sheet w-full text-xs num" id="expTable">
+            <thead><tr><th class="text-center w-10">#</th><th class="text-left">候補</th><th class="text-right">平均</th><th class="text-right">現在比</th><th class="text-right">中央値</th><th class="text-center w-20">操作</th></tr></thead>
+            <tbody><tr><td colspan="6" class="text-center text-slate-400 py-8">「探索開始」を押すとランキングが表示されます．</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- タブ 4: カード統計 ＆ ログ -->
+      <section id="rtab-stats" class="hidden card p-4 space-y-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800 mb-1.5">カード別 使用率・スコア寄与</h3>
+          <div class="overflow-x-auto max-h-[260px] overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="sheet w-full text-xs num" id="cardStatsTable">
+              <thead><tr><th class="text-left">カード名</th><th class="text-right">平均使用回数</th><th class="text-right">使用率（採用ラン%）</th><th class="text-right">平均スコア寄与</th></tr></thead>
+              <tbody><tr><td colspan="4" class="text-center text-slate-400 py-6">シミュレーションを実行すると統計が表示されます．</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-sm font-bold text-slate-800">サンプルラン ログ</h3>
+            <div class="flex gap-1 text-xs" id="logRunBtns">
+              <button class="sub-tab px-2.5 py-1 rounded border" data-log="average" aria-selected="true">平均ラン</button>
+              <button class="sub-tab px-2.5 py-1 rounded border" data-log="max">最大ラン</button>
+              <button class="sub-tab px-2.5 py-1 rounded border" data-log="min">最小ラン</button>
+            </div>
+          </div>
+          <div id="runLogBox" class="bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-[340px] overflow-y-auto text-xs space-y-1.5 font-mono">
+            <div class="text-slate-400">シミュレーションを実行するとターン別ログが表示されます．</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- タブ 5: AI キャリブレーション ＆ 実機観戦学習 -->
+      <section id="rtab-ai" class="hidden space-y-3">
+
+        <!-- ① AI プロファイル ＆ 手動チューニング -->
+        <div class="card p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">🧠 AI プロファイル ＆ 重み調整</h3>
+              <p class="text-[11px] text-slate-500">調整した重みとカード優先度は「▶ 実行」「🔎 入れ替え探索」に即座に反映されます．</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <select id="aiProfileSelect" class="border border-slate-300 rounded-lg px-2 py-1 bg-white min-w-[160px]"></select>
+              <button onclick="openAiSaveModal()" class="bg-violet-600 hover:bg-violet-700 text-white font-bold px-2.5 py-1 rounded-lg">💾 保存</button>
+              <button onclick="deleteAiProfile()" class="border border-red-200 text-red-600 hover:bg-red-50 px-2 py-1 rounded-lg">削除</button>
+              <button onclick="resetAiProfile()" class="border border-slate-300 text-slate-600 hover:bg-slate-50 px-2 py-1 rounded-lg">標準に戻す</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div class="space-y-1">
+              <div class="flex justify-between"><span class="font-semibold text-slate-700">バフ重視</span><span id="wVal_buff" class="num font-bold text-violet-700">1.00</span></div>
+              <input id="wSlider_buff" type="range" min="0.2" max="2.5" step="0.05" value="1" class="w-full accent-violet-600">
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between"><span class="font-semibold text-slate-700">スコア重視</span><span id="wVal_score" class="num font-bold text-violet-700">1.00</span></div>
+              <input id="wSlider_score" type="range" min="0.2" max="2.5" step="0.05" value="1" class="w-full accent-violet-600">
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between"><span class="font-semibold text-slate-700">体力温存</span><span id="wVal_stamina" class="num font-bold text-violet-700">1.00</span></div>
+              <input id="wSlider_stamina" type="range" min="0.2" max="2.5" step="0.05" value="1" class="w-full accent-violet-600">
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between"><span class="font-semibold text-slate-700">手札枚数</span><span id="wVal_hand" class="num font-bold text-violet-700">1.00</span></div>
+              <input id="wSlider_hand" type="range" min="0.2" max="2.5" step="0.05" value="1" class="w-full accent-violet-600">
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between"><span class="font-semibold text-slate-700">使用数</span><span id="wVal_cardsUsed" class="num font-bold text-violet-700">1.00</span></div>
+              <input id="wSlider_cardsUsed" type="range" min="0.2" max="2.5" step="0.05" value="1" class="w-full accent-violet-600">
+            </div>
+          </div>
+
+          <details open class="border border-slate-200 rounded-lg p-2.5">
+            <summary class="cursor-pointer font-bold text-slate-700">🃏 カード別優先度（100% = 標準，高いほど実機で優先して切る）</summary>
+            <div id="aiCardPriorityList" class="mt-2 grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1"></div>
+          </details>
+        </div>
+
+        <!-- ② 実測スコア分布からの自動キャリブレーション -->
+        <div class="card p-4 space-y-2.5 text-xs">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">📐 方法 1：リハーサル実測スコアから AI 重みを自動調整</h3>
+            <p class="text-[11px] text-slate-500">自動周回（全スキップ）で集めた実測の平均・中央値・四分位に最も近づく 5 重みを並列探索します．</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <span class="text-slate-600 font-semibold">教師データ:</span>
+            <span id="calTargetSummary" class="text-slate-700">「⚖ 実測比較」タブで選択中の枠を使用</span>
+            <label class="inline-flex items-center gap-1 ml-auto">
+              <span class="text-slate-600">候補試行:</span>
+              <select id="calRuns" class="border border-slate-300 rounded px-2 py-1 bg-white num">
+                <option value="120">120 回（高速）</option>
+                <option value="250" selected>250 回（標準）</option>
+                <option value="500">500 回（高精度）</option>
+              </select>
+            </label>
+            <button id="btnCalScore" onclick="runScoreCalibration()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-1.5 rounded-lg">
+              🤖 スコア分布から自動調整
+            </button>
+          </div>
+          <div id="calScoreStatus" class="hidden text-xs bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-lg px-3 py-2"></div>
+        </div>
+
+        <!-- ③ 実機観戦ウォッチャー ＆ 札切り学習 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">👁 方法 2：実機リハーサル観戦監視 → 札切り学習</h3>
+              <p class="text-[11px] text-slate-500">リハーサルをスキップ OFF で回しながら，編成内カード（最大約 20 枚）の手札認識で実機の札切りを自動記録・学習します．</p>
+            </div>
+            <span id="watchStatusBadge" class="px-2.5 py-1 rounded-full border font-semibold bg-slate-100 text-slate-700">待機中</span>
+          </div>
+
+          <!-- 手札領域＆しきい値設定 -->
+          <div class="flex flex-wrap items-end gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <label class="block"><span class="text-[11px] text-slate-500">手札 X</span><input id="wRegX" type="number" step="0.01" min="0" max="0.9" value="0.05" class="mt-0.5 block w-16 border rounded px-1.5 py-1 text-right num bg-white"></label>
+            <label class="block"><span class="text-[11px] text-slate-500">手札 Y</span><input id="wRegY" type="number" step="0.01" min="0" max="0.9" value="0.68" class="mt-0.5 block w-16 border rounded px-1.5 py-1 text-right num bg-white"></label>
+            <label class="block"><span class="text-[11px] text-slate-500">幅 W</span><input id="wRegW" type="number" step="0.01" min="0.1" max="1" value="0.90" class="mt-0.5 block w-16 border rounded px-1.5 py-1 text-right num bg-white"></label>
+            <label class="block"><span class="text-[11px] text-slate-500">高さ H</span><input id="wRegH" type="number" step="0.01" min="0.05" max="1" value="0.28" class="mt-0.5 block w-16 border rounded px-1.5 py-1 text-right num bg-white"></label>
+            <label class="block"><span class="text-[11px] text-slate-500">一致しきい値</span><input id="wThr" type="number" step="0.02" min="0.35" max="0.95" value="0.60" class="mt-0.5 block w-16 border rounded px-1.5 py-1 text-right num bg-white"></label>
+            <button onclick="probeWatcher()" class="bg-white hover:bg-slate-100 border border-slate-300 font-semibold px-3 py-1.5 rounded-lg">📸 認識テスト</button>
+            <button id="btnWatchToggle" onclick="toggleWatcher()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-lg">👁 観戦監視を開始</button>
+            <button onclick="clearWatcherEvents()" class="border border-slate-300 text-slate-600 hover:bg-slate-50 px-2.5 py-1.5 rounded-lg">ログ消去</button>
+          </div>
+
+          <!-- 認識テスト プレビュー -->
+          <div id="watchPreviewWrap" class="hidden border border-slate-200 rounded-lg p-2 bg-slate-900/5 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-600">
+              <span>認識テストプレビュー（青枠＝手札エリア／緑枠＝検出カード）</span>
+              <button onclick="document.getElementById('watchPreviewWrap').classList.add('hidden')" class="underline">閉じる</button>
+            </div>
+            <div class="relative inline-block max-w-full">
+              <img id="watchPreviewImg" class="max-h-[260px] w-auto rounded block">
+              <svg id="watchPreviewSvg" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none"></svg>
+            </div>
+          </div>
+
+          <!-- 手動での札切りログ記録（目視で気づいたズレを即入力可能） -->
+          <div class="flex flex-wrap items-center gap-1.5 bg-amber-50/60 border border-amber-200 rounded-lg p-2">
+            <span class="font-semibold text-amber-900">✎ 手動記録:</span>
+            <span class="text-slate-600">切らなかった札</span>
+            <select id="manOther1" class="border border-slate-300 rounded px-1.5 py-1 bg-white max-w-[150px]"></select>
+            <select id="manOther2" class="border border-slate-300 rounded px-1.5 py-1 bg-white max-w-[150px]"></select>
+            <span class="text-slate-600">より実機が切った札</span>
+            <select id="manChosen" class="border border-pink-300 rounded px-1.5 py-1 bg-white font-semibold max-w-[160px]"></select>
+            <button onclick="addManualPlayEvent()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-2.5 py-1 rounded-lg">+ 追加</button>
+          </div>
+
+          <!-- 蓄積イベント一覧 ＋ 学習実行 -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="watchLogCount" class="font-semibold text-slate-700">記録された札切りログ：0 件</span>
+            <button onclick="trainFromPlayEvents()" class="bg-pink-600 hover:bg-pink-700 text-white font-bold px-4 py-1.5 rounded-lg shadow-sm">
+              🎓 札切りログから優先度を学習
+            </button>
+          </div>
+          <div id="trainResultBanner" class="hidden bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-lg px-3 py-2 text-xs"></div>
+          <div class="overflow-x-auto max-h-[220px] overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="sheet w-full text-xs" id="watchEventsTable">
+              <thead><tr><th class="w-16">時刻</th><th class="text-left">手札</th><th class="text-left">実機が切った札</th><th class="w-16 text-right">信頼度</th><th class="w-10"></th></tr></thead>
+              <tbody><tr><td colspan="5" class="text-center text-slate-400 py-6">観戦監視または手動記録で札切りログを集めると，ここに一覧表示されます．</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<!-- ピッカーモーダル（スキルカード / Pアイテム選択） -->
+<div id="pickerModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[86vh] flex flex-col overflow-hidden shadow-xl">
+    <div class="p-3.5 border-b flex items-center justify-between gap-2">
+      <h3 id="pickerTitle" class="text-sm font-bold text-slate-800">選択</h3>
+      <button onclick="closePicker()" class="text-slate-400 hover:text-slate-700 text-lg px-2">✕</button>
+    </div>
+    <div class="p-3 border-b bg-slate-50 flex flex-wrap gap-2 text-xs">
+      <input id="pickerSearch" type="text" placeholder="名前・効果で検索..." class="flex-1 min-w-[160px] border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+      <select id="pickerPlan" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+        <option value="">全プラン</option>
+        <option value="free">フリー</option>
+        <option value="sense">センス</option>
+        <option value="logic">ロジック</option>
+        <option value="anomaly">アノマリー</option>
+      </select>
+      <select id="pickerSource" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+        <option value="pIdol">Pアイドル固有のみ</option>
+        <option value="support">サポカのみ</option>
+        <option value="common">サポカ・共通（固有以外）</option>
+        <option value="">すべて</option>
+      </select>
+      <select id="pickerRarity" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+        <option value="">全レア</option>
+        <option value="L">L</option>
+        <option value="SSR">SSR</option>
+        <option value="SR">SR</option>
+        <option value="R">R</option>
+        <option value="N">N</option>
+      </select>
+      <select id="pickerUpgraded" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+        <option value="">未強化・強化済（交互）</option>
+        <option value="1">強化済 (+) のみ</option>
+        <option value="0">未強化のみ</option>
+      </select>
+      <button onclick="pickEntity(0)" class="border border-red-200 text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg">空にする</button>
+    </div>
+    <div id="pickerGrid" class="p-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+  </div>
+</div>
+
+<!-- カスタマイズモーダル -->
+<div id="custModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-xl">
+    <div class="flex items-center justify-between border-b pb-2">
+      <h3 id="custTitle" class="text-sm font-bold text-slate-800">カスタマイズ</h3>
+      <button onclick="closeCustModal()" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+    </div>
+    <div id="custBody" class="space-y-2 text-xs"></div>
+    <div class="flex justify-end gap-2 pt-2 border-t text-xs">
+      <button onclick="clearCurrentCust()" class="border border-slate-300 px-3 py-1.5 rounded-lg hover:bg-slate-50">リセット</button>
+      <button onclick="closeCustModal()" class="bg-pink-600 hover:bg-pink-700 text-white font-bold px-4 py-1.5 rounded-lg">完了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 編成保存モーダル（prompt() を使わず WebView2 フォーカス喪失を防止） -->
+<div id="saveModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-xl">
+    <div class="flex items-center justify-between border-b pb-2">
+      <h3 class="text-sm font-bold text-slate-800">💾 編成を保存</h3>
+      <button onclick="closeSaveModal()" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+    </div>
+    <div class="space-y-1.5 text-xs">
+      <label for="saveNameInput" class="block text-slate-600 font-semibold">編成名</label>
+      <input id="saveNameInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-pink-500">
+    </div>
+    <div class="flex justify-end gap-2 pt-2 border-t text-xs">
+      <button onclick="closeSaveModal()" class="border border-slate-300 px-3 py-1.5 rounded-lg hover:bg-slate-50">キャンセル</button>
+      <button onclick="confirmSaveLoadout()" class="bg-pink-600 hover:bg-pink-700 text-white font-bold px-4 py-1.5 rounded-lg">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI プロファイル保存モーダル -->
+<div id="aiSaveModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-xl">
+    <div class="flex items-center justify-between border-b pb-2">
+      <h3 class="text-sm font-bold text-slate-800">🧠 AI プロファイルを保存</h3>
+      <button onclick="closeAiSaveModal()" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+    </div>
+    <div class="space-y-1.5 text-xs">
+      <label for="aiSaveNameInput" class="block text-slate-600 font-semibold">プロファイル名</label>
+      <input id="aiSaveNameInput" type="text" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-violet-500">
+    </div>
+    <div class="flex justify-end gap-2 pt-2 border-t text-xs">
+      <button onclick="closeAiSaveModal()" class="border border-slate-300 px-3 py-1.5 rounded-lg hover:bg-slate-50">キャンセル</button>
+      <button onclick="confirmSaveAiProfile()" class="bg-violet-600 hover:bg-violet-700 text-white font-bold px-4 py-1.5 rounded-lg">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 非ブロッキング・トースト通知 -->
+<div id="toastBox" class="fixed bottom-4 right-4 z-[60] pointer-events-none flex flex-col gap-2 max-w-sm"></div>
+
+<script>
+let GK = null;
+let CSV_MAP = {};
+let WORKERS = [];
+let WORKER_READY = false;
+let ACTIVE_RUN_ID = 0;
+let EXPLORE_RUN_ID = 0;
+let LAST_RESULT = null;
+let LAST_OPT = null;
+let DIST_CHART = null;
+let CMP_CHART = null;
+let REHEARSAL_ROWS = [];
+let REHEARSAL_NAMES = {};
+let STAGE_CAT = "contest";
+let SELECTED_IDOL_ID = null;
+let LOG_KIND = "average";
+let PICKER_CTX = null; // { kind: "pItem" | "skillCard", index, row, col }
+let CUST_CTX = null;   // { row, col }
+
+let LOADOUT = {
+  stageId: null,
+  customStage: {
+    id: "custom", type: "custom", plan: "free",
+    turnCounts: { vocal: 4, dance: 4, visual: 4 },
+    firstTurns: { vocal: 0.34, dance: 0.33, visual: 0.33 },
+    criteria: { vocal: 0.4, dance: 0.3, visual: 0.3 },
+    effects: [], linkTurnCounts: [],
+  },
+  enterPercents: false,
+  supportBonus: 0.1,
+  params: [2700, 2000, 800, 50],
+  pItemIds: [0, 0, 0, 0],
+  skillCardIdGroups: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]],
+  customizationGroups: [[{}, {}, {}, {}, {}, {}], [{}, {}, {}, {}, {}, {}]],
+};
+
+const PLAN_LABELS = { free: "フリー", sense: "センス", logic: "ロジック", anomaly: "アノマリー" };
+const PLAN_CLASS = { free: "plan-free", sense: "plan-sense", logic: "plan-logic", anomaly: "plan-anomaly" };
+const TURN_LABELS = { vocal: "Vo", dance: "Da", visual: "Vi" };
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function openSubWindow(path) {
+  fetch("/api/window/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  }).catch(() => showToast("別ウィンドウを開けませんでした．", "error"));
+}
+
+function showToast(msg, kind = "info") {
+  const box = document.getElementById("toastBox");
+  if (!box) return;
+  const cls = kind === "error"
+    ? "bg-rose-600 text-white"
+    : kind === "ok"
+      ? "bg-emerald-600 text-white"
+      : "bg-slate-800 text-white";
+  const el = document.createElement("div");
+  el.className = `px-3.5 py-2 rounded-xl shadow-lg text-xs font-medium transition-opacity duration-200 ${cls}`;
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 220); }, 2800);
+}
+
+// ================= データ初期化 ＆ 自動更新 =================
+async function initDataAndEngine() {
+  const res = await fetch("/api/gkdata/csv_bundle");
+  const bundle = await res.json();
+  CSV_MAP = bundle.files || {};
+  await applyRuntime(bundle.meta);
+}
+
+async function applyRuntime(meta) {
+  GK = globalThis.createGkRuntime(CSV_MAP);
+  renderDataBadge(meta);
+  if (!LOADOUT.stageId) {
+    const def = GK.loadout.loadoutFromSearchParams(new URLSearchParams(""));
+    LOADOUT = {
+      ...LOADOUT,
+      stageId: def.stageId,
+      supportBonus: def.supportBonus ?? 0.1,
+      params: def.params,
+      pItemIds: def.pItemIds.length ? def.pItemIds : [0, 0, 0, 0],
+      skillCardIdGroups: def.skillCardIdGroups,
+      customizationGroups: def.customizationGroups,
+    };
+  }
+  renderStageList();
+  pruneLoadoutForStage(true);
+  populatePIdols();
+  renderAll();
+  await initWorkerPool();
+}
+
+function renderDataBadge(meta) {
+  const badge = document.getElementById("dataBadge");
+  const isCached = meta?.source === "cached";
+  badge.textContent = isCached ? `更新済 (${meta.short_sha || "-"})` : `同梱データ (${meta?.short_sha || "-"})`;
+  badge.className = "px-2 py-0.5 rounded-full border font-semibold " +
+    (isCached ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-slate-100 text-slate-700 border-slate-300");
+  const cards = GK.data.SkillCards.getAll().length;
+  const items = GK.data.PItems.getAll().length;
+  const stages = GK.data.Stages.getAll().length;
+  const upd = meta?.updated_at ? `・最終更新 ${meta.updated_at}` : "";
+  document.getElementById("dataSummary").textContent = `カード ${cards} / Pアイテム ${items} / ステージ ${stages}${upd}`;
+}
+
+async function updateGkData(force = false, silent = false) {
+  const btn = document.getElementById("btnUpdateData");
+  const msg = document.getElementById("updateMsg");
+  btn.disabled = true;
+  if (!silent) msg.textContent = "GitHub の最新データを確認中...";
+  try {
+    const res = await fetch("/api/gkdata/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "更新に失敗しました");
+    msg.textContent = data.message || "確認完了";
+    if (data.updated) {
+      const bRes = await fetch("/api/gkdata/csv_bundle");
+      const bundle = await bRes.json();
+      CSV_MAP = bundle.files || {};
+      await applyRuntime(bundle.meta);
+      msg.textContent = `✅ ${data.message}（即時反映しました）`;
+    }
+  } catch (e) {
+    if (!silent) msg.textContent = `⚠ ${e.message}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function defaultAutoWorkers() {
+  const hw = Math.max(1, navigator.hardwareConcurrency || 4);
+  return hw >= 8 ? Math.min(hw - 2, 16) : Math.max(1, hw - 1);
+}
+
+function populateWorkerOptions() {
+  const hw = Math.max(1, navigator.hardwareConcurrency || 4);
+  const autoN = defaultAutoWorkers();
+  const sel = document.getElementById("workerCount");
+  const saved = localStorage.getItem("gkWorkerCount") || "auto";
+  const presets = [2, 4, 6, 8, 12, 16, 24, 32].filter(n => n <= hw);
+  if (!presets.includes(hw)) presets.push(hw);
+  const opts = [`<option value="auto">自動 (${autoN})</option>`].concat(
+    presets.map(n => `<option value="${n}">${n}${n === hw ? " (最大)" : n <= 4 ? " (省負荷)" : ""}</option>`)
+  );
+  sel.innerHTML = opts.join("");
+  sel.value = [...sel.options].some(o => o.value === saved) ? saved : "auto";
+}
+
+function targetWorkerCount() {
+  const hw = Math.max(1, navigator.hardwareConcurrency || 4);
+  const val = document.getElementById("workerCount")?.value || "auto";
+  if (val === "auto") return defaultAutoWorkers();
+  const n = parseInt(val, 10);
+  return Math.max(1, Math.min(Number.isFinite(n) ? n : defaultAutoWorkers(), Math.min(hw, 32)));
+}
+
+async function initWorkerPool() {
+  WORKER_READY = false;
+  const sel = document.getElementById("workerCount");
+  const btn = document.getElementById("btnRun");
+  if (sel) sel.disabled = true;
+  if (btn) btn.disabled = true;
+  for (const w of WORKERS) w.terminate();
+  WORKERS = [];
+  const count = targetWorkerCount();
+  const initPromises = [];
+  for (let i = 0; i < count; i++) {
+    const w = new Worker("/gk-worker.js");
+    WORKERS.push(w);
+    initPromises.push(new Promise((resolve, reject) => {
+      const onMsg = (ev) => {
+        if (ev.data.type === "ready" && ev.data.id === i) {
+          w.removeEventListener("message", onMsg);
+          resolve();
+        } else if (ev.data.type === "error" && ev.data.id === i) {
+          w.removeEventListener("message", onMsg);
+          reject(new Error(ev.data.message));
+        }
+      };
+      w.addEventListener("message", onMsg);
+      w.postMessage({ type: "init", id: i, csvMap: CSV_MAP });
+    }));
+  }
+  await Promise.all(initPromises);
+  WORKER_READY = true;
+  if (sel) sel.disabled = false;
+  if (btn) btn.disabled = false;
+}
+
+// ================= ステージ・編成ロジック =================
+function currentStageObj() {
+  if (STAGE_CAT === "custom" || LOADOUT.stageId === "custom") {
+    return {
+      ...LOADOUT.customStage,
+      id: "custom", type: "custom", plan: "free",
+      turnCounts: {
+        vocal: Math.max(0, parseInt(document.getElementById("csVoT").value, 10) || 0),
+        dance: Math.max(0, parseInt(document.getElementById("csDaT").value, 10) || 0),
+        visual: Math.max(0, parseInt(document.getElementById("csViT").value, 10) || 0),
+      },
+      criteria: {
+        vocal: parseFloat(document.getElementById("csVoC").value) || 0,
+        dance: parseFloat(document.getElementById("csDaC").value) || 0,
+        visual: parseFloat(document.getElementById("csViC").value) || 0,
+      },
+    };
+  }
+  return GK.loadout.getStage(LOADOUT.stageId, LOADOUT.customStage);
+}
+
+function currentIdolStageConfig() {
+  const stage = currentStageObj();
+  return GK.loadout.stageConfigFor(stage, LOADOUT);
+}
+
+function entityIdolId(entity) {
+  if (!entity?.pIdolId || !GK) return null;
+  return GK.data.PIdols.getById(entity.pIdolId)?.idolId || null;
+}
+
+function idolNameById(idolId) {
+  if (!idolId || !GK) return "";
+  return GK.data.Idols.getAll().find(i => i.id === idolId)?.name || "";
+}
+
+function isEntityAllowedForStage(entity, kind, stage = currentStageObj()) {
+  if (!entity) return false;
+  if (kind === "pItem") {
+    if (entity.mode !== "stage" || GK.data.HIDDEN_ITEM_IDS.has(entity.id)) return false;
+  } else {
+    if (entity.sourceType === "default" || entity.type === "trouble" || GK.data.HIDDEN_CARD_IDS.has(entity.id)) return false;
+  }
+  // sourceType === "pIdol" なのに pIdolId が無いカードは試合中に生成されるトークンカードのため除外
+  if (entity.sourceType === "pIdol" && !entity.pIdolId) return false;
+  if (entity.pIdolId && GK.data.HIDDEN_P_IDOL_IDS.has(entity.pIdolId)) return false;
+  const reqPlan = stage?.plan && stage.plan !== "free" ? stage.plan : null;
+  if (reqPlan && entity.plan !== reqPlan && entity.plan !== "free") return false;
+  if (SELECTED_IDOL_ID) {
+    const eid = entityIdolId(entity);
+    if (entity.sourceType === "pIdol" && eid !== SELECTED_IDOL_ID) return false;
+    if (eid && eid !== SELECTED_IDOL_ID) return false;
+  }
+  return true;
+}
+
+function pruneLoadoutForStage(silent = false) {
+  if (!GK) return { removedItems: 0, removedCards: 0 };
+  const stage = currentStageObj();
+  let removedItems = 0;
+  let removedCards = 0;
+  LOADOUT.pItemIds = LOADOUT.pItemIds.map(id => {
+    if (!id) return 0;
+    const item = GK.data.PItems.getById(id);
+    if (!isEntityAllowedForStage(item, "pItem", stage)) {
+      removedItems++;
+      return 0;
+    }
+    return id;
+  });
+  LOADOUT.skillCardIdGroups = LOADOUT.skillCardIdGroups.map((group, rIdx) =>
+    group.map((id, cIdx) => {
+      if (!id) return 0;
+      const card = GK.data.SkillCards.getById(id);
+      if (!isEntityAllowedForStage(card, "skillCard", stage)) {
+        removedCards++;
+        if (LOADOUT.customizationGroups[rIdx]) LOADOUT.customizationGroups[rIdx][cIdx] = {};
+        return 0;
+      }
+      return id;
+    })
+  );
+  const el = document.getElementById("stagePruneMsg");
+  if (!silent && (removedItems > 0 || removedCards > 0)) {
+    const parts = [];
+    if (removedItems) parts.push(`Pアイテム ${removedItems} 件`);
+    if (removedCards) parts.push(`スキルカード ${removedCards} 件`);
+    const conds = [];
+    if (stage?.plan && stage.plan !== "free") conds.push(PLAN_LABELS[stage.plan] || stage.plan);
+    if (SELECTED_IDOL_ID) conds.push(idolNameById(SELECTED_IDOL_ID));
+    el.textContent = `ℹ ${conds.join("・") || "現在条件"} で使えない ${parts.join("・")} を編成から自動除外しました．`;
+    el.classList.remove("hidden");
+  } else if (el) {
+    el.classList.add("hidden");
+  }
+  return { removedItems, removedCards };
+}
+
+function renderStageList(pruneIfChanged = false) {
+  const prevStageId = LOADOUT.stageId;
+  const q = document.getElementById("stageSearch").value.trim().toLowerCase();
+  const sel = document.getElementById("stageSelect");
+  const isCustom = STAGE_CAT === "custom";
+  document.getElementById("stageSelectWrap").classList.toggle("hidden", isCustom);
+  document.getElementById("customStageForm").classList.toggle("hidden", !isCustom);
+  if (isCustom) {
+    LOADOUT.stageId = "custom";
+    populatePIdols();
+    renderStageInfo();
+    return;
+  }
+  let list = GK.data.Stages.getAll().filter(s => s.type === STAGE_CAT);
+  if (STAGE_CAT === "contest") {
+    list = [...list].sort((a, b) => (b.season - a.season) || (a.stage - b.stage));
+  } else {
+    list = [...list].reverse();
+  }
+  if (q) {
+    list = list.filter(s => String(s.name || "").toLowerCase().includes(q) || String(s.season || "").includes(q));
+  }
+  sel.innerHTML = list.map(s => {
+    const p = PLAN_LABELS[s.plan] || s.plan;
+    return `<option value="${s.id}">${esc(s.name)} [${p}]</option>`;
+  }).join("");
+  if (list.some(s => String(s.id) === String(LOADOUT.stageId))) {
+    sel.value = String(LOADOUT.stageId);
+  } else if (list.length) {
+    LOADOUT.stageId = list[0].id;
+    sel.value = String(list[0].id);
+  }
+  if (pruneIfChanged && String(prevStageId) !== String(LOADOUT.stageId)) {
+    pruneLoadoutForStage(false);
+    populatePIdols();
+    renderAll();
+  } else {
+    populatePIdols();
+    renderStageInfo();
+  }
+}
+
+function renderStageInfo() {
+  const stage = currentStageObj();
+  const cfg = currentIdolStageConfig();
+  const tc = stage.turnCounts || { vocal: 0, dance: 0, visual: 0 };
+  const totalT = tc.vocal + tc.dance + tc.visual;
+  const cr = stage.criteria || { vocal: 0, dance: 0, visual: 0 };
+  const pCls = PLAN_CLASS[stage.plan] || PLAN_CLASS.free;
+  const texts = typeof stage.id === "number" ? GK.data.Stages.getTexts(stage.id) : [];
+  const textHtml = texts.length
+    ? `<div class="pt-1 border-t border-slate-200 text-[11px] text-slate-700 whitespace-pre-wrap leading-relaxed">${texts.map(t => esc(t.text)).join("\n")}</div>`
+    : "";
+  document.getElementById("stageInfo").innerHTML = `
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="px-2 py-0.5 rounded border font-bold text-[11px] ${pCls}">${PLAN_LABELS[stage.plan] || stage.plan}</span>
+      <span class="font-semibold text-slate-700">全 ${totalT} ターン</span>
+      <span class="text-rose-700">Vo:${tc.vocal} (${Math.round(cr.vocal * 100)}%)</span>
+      <span class="text-sky-700">Da:${tc.dance} (${Math.round(cr.dance * 100)}%)</span>
+      <span class="text-amber-700">Vi:${tc.visual} (${Math.round(cr.visual * 100)}%)</span>
+    </div>
+    ${textHtml}
+  `;
+  // 倍率＆自動判定プラン表示
+  const m = cfg.typeMultipliers || { vocal: 1, dance: 1, visual: 1 };
+  document.getElementById("multVo").textContent = `${Math.round(m.vocal * 100)}%`;
+  document.getElementById("multDa").textContent = `${Math.round(m.dance * 100)}%`;
+  document.getElementById("multVi").textContent = `${Math.round(m.visual * 100)}%`;
+  const dp = cfg.idol.plan || stage.plan || "free";
+  const dpEl = document.getElementById("detectedPlan");
+  dpEl.textContent = PLAN_LABELS[dp] || dp;
+  dpEl.className = `text-[10px] px-1.5 rounded border ${PLAN_CLASS[dp] || PLAN_CLASS.free}`;
+
+  // 基本カード表示
+  const defBox = document.getElementById("defaultCardsBox");
+  defBox.innerHTML = (cfg.defaultCardIds || []).map(id => {
+    const c = GK.data.SkillCards.getById(id);
+    return `<span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px]">${esc(c ? c.name : id)}</span>`;
+  }).join("") || `<span class="text-slate-400">なし</span>`;
+
+  // 編成チェック警告
+  const probs = GK.loadout.loadoutProblems(LOADOUT);
+  const warn = document.getElementById("loadoutWarn");
+  warn.classList.toggle("hidden", !probs.length);
+  warn.innerHTML = probs.map(p => `<div>⚠ ${esc(p)}</div>`).join("");
+}
+
+function populatePIdols() {
+  if (!GK) return;
+  const stage = currentStageObj();
+  const reqPlan = stage?.plan && stage.plan !== "free" ? stage.plan : null;
+  const playableIdolIds = new Set(
+    GK.data.PIdols.getAll()
+      .filter(p => !GK.data.HIDDEN_P_IDOL_IDS.has(p.id) && (!reqPlan || p.plan === reqPlan))
+      .map(p => p.idolId)
+  );
+  const sel = document.getElementById("pIdolSelect");
+  const list = GK.data.Idols.getAll().filter(i => playableIdolIds.has(i.id));
+  sel.innerHTML = `<option value="">-- 全アイドル（指定なし） --</option>` + list.map(i =>
+    `<option value="${i.id}">${esc(i.name)}</option>`
+  ).join("");
+  if (SELECTED_IDOL_ID && list.some(i => i.id === SELECTED_IDOL_ID)) {
+    sel.value = String(SELECTED_IDOL_ID);
+  } else {
+    SELECTED_IDOL_ID = null;
+    sel.value = "";
+  }
+}
+
+function syncParamInputs() {
+  document.getElementById("paramVo").value = LOADOUT.params[0] ?? 0;
+  document.getElementById("paramDa").value = LOADOUT.params[1] ?? 0;
+  document.getElementById("paramVi").value = LOADOUT.params[2] ?? 0;
+  document.getElementById("paramStamina").value = LOADOUT.params[3] ?? 50;
+  document.getElementById("supportBonus").value = ((LOADOUT.supportBonus ?? 0) * 100).toFixed(1).replace(/\.0$/, "");
+  document.getElementById("enterPercents").checked = !!LOADOUT.enterPercents;
+}
+
+function readParamInputs() {
+  LOADOUT.params = [
+    Math.max(0, Number(document.getElementById("paramVo").value) || 0),
+    Math.max(0, Number(document.getElementById("paramDa").value) || 0),
+    Math.max(0, Number(document.getElementById("paramVi").value) || 0),
+    Math.max(1, Number(document.getElementById("paramStamina").value) || 50),
+  ];
+  LOADOUT.supportBonus = Math.max(0, (Number(document.getElementById("supportBonus").value) || 0) / 100);
+  LOADOUT.enterPercents = document.getElementById("enterPercents").checked;
+  renderStageInfo();
+}
+
+function renderAll() {
+  syncParamInputs();
+  const cfg = currentIdolStageConfig();
+  if (!SELECTED_IDOL_ID && cfg.idol.idolId) {
+    SELECTED_IDOL_ID = cfg.idol.idolId;
+    const sel = document.getElementById("pIdolSelect");
+    if ([...sel.options].some(o => o.value === String(SELECTED_IDOL_ID))) {
+      sel.value = String(SELECTED_IDOL_ID);
+    }
+  }
+  const idolId = SELECTED_IDOL_ID || cfg.idol.idolId || 1;
+  renderPItems();
+  renderMemoryRows(idolId);
+  renderStageInfo();
+  renderExploreSlotOptions();
+  renderAiCardSliders();
+  renderManualCardSelects();
+}
+
+function renderPItems() {
+  let power = 0;
+  const html = LOADOUT.pItemIds.map((id, idx) => {
+    const item = id ? GK.data.PItems.getById(id) : null;
+    if (item) power += item.contestPower || 0;
+    const desc = item ? (GK.data.Descriptions.get(item) || "") : "";
+    return `
+      <div class="slot-btn ${item ? "filled" : ""} p-1 flex flex-col items-center text-center cursor-pointer min-h-[66px] justify-center"
+           onclick="openPicker('pItem', ${idx})" title="${esc(item ? item.name + (desc ? '\n' + desc : '') : 'Pアイテムを選択')}">
+        ${item ? `
+          <button onclick="event.stopPropagation(); clearPItem(${idx})" class="absolute top-0.5 right-1 text-[10px] text-slate-400 hover:text-red-500">✕</button>
+          <img src="/api/gkdata/img/pItems/${item.id}.png" onerror="this.style.display='none'" class="w-9 h-9 object-contain mb-0.5">
+          <div class="text-[10px] font-semibold leading-tight line-clamp-2 text-slate-800">${esc(item.name)}</div>
+        ` : `<span class="text-[10px] text-slate-400">${idx === 0 ? "+ 固有Pアイテム" : "+ サポカ等"}</span>`}
+      </div>
+    `;
+  }).join("");
+  document.getElementById("pItemSlots").innerHTML = html;
+  document.getElementById("pItemPower").textContent = power ? `総合力 +${power}` : "";
+}
+
+function clearPItem(idx) {
+  LOADOUT.pItemIds[idx] = 0;
+  renderAll();
+}
+
+function renderMemoryRows(idolId) {
+  let totalPower = 0;
+  const rowsHtml = LOADOUT.skillCardIdGroups.map((group, rIdx) => {
+    let rowPower = 0;
+    const slots = group.map((id, cIdx) => {
+      const card = id ? GK.data.SkillCards.getById(id) : null;
+      const cust = LOADOUT.customizationGroups?.[rIdx]?.[cIdx] || {};
+      const custCount = Object.values(cust).reduce((a, b) => a + (Number(b) || 0), 0);
+      if (card) rowPower += card.contestPower || 0;
+      const desc = card ? (GK.data.Descriptions.get(card) || "") : "";
+      const hasAvailCust = card && card.availableCustomizations && card.availableCustomizations.length > 0;
+      const custEntries = Object.entries(cust)
+        .map(([cid, cnt]) => ({ cu: GK.data.Customizations.getById(cid), cnt: Number(cnt) || 0 }))
+        .filter(x => x.cu && x.cnt > 0);
+      const custBadges = custEntries.length
+        ? `<div class="c11n-badges" onclick="event.stopPropagation(); openCustModal(${rIdx}, ${cIdx})">${custEntries.map(({ cu, cnt }) =>
+            `<span class="c11n-badge c11n-${esc(cu.type)}" title="${esc(cu.name)} ×${cnt}">${cnt}</span>`
+          ).join("")}</div>`
+        : "";
+      const custTip = custEntries.length ? "\nカスタム: " + custEntries.map(({ cu, cnt }) => `${cu.name}×${cnt}`).join(", ") : "";
+      return `
+        <div class="slot-btn ${card ? "filled" : ""} p-1 flex flex-col items-center text-center cursor-pointer min-h-[82px] justify-between"
+             onclick="openPicker('skillCard', ${rIdx}, ${cIdx})" title="${esc(card ? card.name + custTip + (desc ? '\n' + desc : '') : 'スキルカードを選択')}">
+          ${card ? `
+            <button onclick="event.stopPropagation(); clearCard(${rIdx}, ${cIdx})" class="absolute top-0 right-1 z-10 text-[10px] text-slate-400 hover:text-red-500">✕</button>
+            <div class="relative w-12 h-12 flex items-center justify-center shrink-0">
+              <img src="/api/gkdata/img/skillCards/${card.id}.png?idol=${idolId}" onerror="this.style.display='none'" class="w-12 h-12 object-contain rounded">
+              ${custBadges}
+            </div>
+            <div class="text-[9.5px] font-semibold leading-tight line-clamp-1 text-slate-800 w-full">${esc(card.name)}</div>
+            ${hasAvailCust ? `
+              <button onclick="event.stopPropagation(); openCustModal(${rIdx}, ${cIdx})"
+                class="w-full text-[9px] rounded px-1 py-0.5 ${custCount ? "bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200" : "bg-slate-100 text-slate-400 hover:bg-slate-200"}">
+                ⚙ カスタム
+              </button>
+            ` : `<div class="h-3"></div>`}
+          ` : `<span class="my-auto text-[10px] text-slate-400">${cIdx === 0 ? "+ 固有カード" : "+ カード"}</span>`}
+        </div>
+      `;
+    }).join("");
+    totalPower += rowPower;
+    return `
+      <div class="space-y-1">
+        <div class="flex items-center justify-between text-[11px] text-slate-500">
+          <span class="font-semibold">メモリー ${rIdx + 1}（総合力 +${rowPower}）</span>
+          ${LOADOUT.skillCardIdGroups.length > 1 ? `<button onclick="removeMemoryRow(${rIdx})" class="text-red-500 hover:underline">行を削除</button>` : ""}
+        </div>
+        <div class="grid grid-cols-6 gap-1.5">${slots}</div>
+      </div>
+    `;
+  }).join("");
+  document.getElementById("memoryRows").innerHTML = rowsHtml;
+  document.getElementById("cardPower").textContent = totalPower ? `カード総合力 +${totalPower}` : "";
+}
+
+function clearCard(r, c) {
+  LOADOUT.skillCardIdGroups[r][c] = 0;
+  if (LOADOUT.customizationGroups[r]) LOADOUT.customizationGroups[r][c] = {};
+  renderAll();
+}
+
+function addMemoryRow() {
+  LOADOUT.skillCardIdGroups.push([0, 0, 0, 0, 0, 0]);
+  LOADOUT.customizationGroups.push([{}, {}, {}, {}, {}, {}]);
+  renderAll();
+}
+
+function removeMemoryRow(r) {
+  if (LOADOUT.skillCardIdGroups.length <= 1) return;
+  LOADOUT.skillCardIdGroups.splice(r, 1);
+  LOADOUT.customizationGroups.splice(r, 1);
+  renderAll();
+}
+
+function resetLoadout() {
+  LOADOUT.pItemIds = [0, 0, 0, 0];
+  LOADOUT.skillCardIdGroups = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
+  LOADOUT.customizationGroups = [[{}, {}, {}, {}, {}, {}], [{}, {}, {}, {}, {}, {}]];
+  renderAll();
+}
+
+// ================= ピッカーモーダル =================
+function openPicker(kind, a, b) {
+  PICKER_CTX = kind === "pItem" ? { kind, index: a } : { kind, row: a, col: b };
+  const isFirstSlot = kind === "pItem" ? a === 0 : b === 0;
+  const stage = currentStageObj();
+  const reqPlan = stage?.plan && stage.plan !== "free" ? stage.plan : null;
+  const cfg = currentIdolStageConfig();
+  const baseTitle = kind === "pItem"
+    ? (isFirstSlot ? "Pアイテム選択（枠 1：固有）" : `Pアイテム選択（枠 ${a + 1}：サポカ・共通）`)
+    : (isFirstSlot ? `スキルカード選択（メモリー ${a + 1} - 枠 1：固有）` : `スキルカード選択（メモリー ${a + 1} - 枠 ${b + 1}：共通・サポカ）`);
+  const conds = [];
+  if (reqPlan) conds.push(`${PLAN_LABELS[reqPlan]}・フリー`);
+  if (isFirstSlot && SELECTED_IDOL_ID) conds.push(idolNameById(SELECTED_IDOL_ID));
+  document.getElementById("pickerTitle").textContent = conds.length
+    ? `${baseTitle} — ${conds.join(" / ")}`
+    : baseTitle;
+  document.getElementById("pickerSearch").value = "";
+  // 1 枠目は P アイドル固有，2 枠目以降は P アイテムならサポカ優先（固有除外），スキルカードなら共通・サポカ（固有除外）
+  document.getElementById("pickerSource").value = isFirstSlot ? "pIdol" : (kind === "pItem" ? "support" : "common");
+
+  const planSel = document.getElementById("pickerPlan");
+  if (reqPlan) {
+    planSel.innerHTML = [
+      `<option value="">使えるプラン（${PLAN_LABELS[reqPlan]}＋フリー）</option>`,
+      `<option value="${reqPlan}">${PLAN_LABELS[reqPlan]}のみ</option>`,
+      `<option value="free">フリーのみ</option>`,
+    ].join("");
+    planSel.value = "";
+  } else {
+    const idolPlan = cfg.idol.plan && cfg.idol.plan !== "free" ? cfg.idol.plan : null;
+    planSel.innerHTML = [
+      idolPlan ? `<option value="compat:${idolPlan}">${PLAN_LABELS[idolPlan]}＋フリー（現編成）</option>` : "",
+      `<option value="">全プラン</option>`,
+      `<option value="free">フリー</option>`,
+      `<option value="sense">センス</option>`,
+      `<option value="logic">ロジック</option>`,
+      `<option value="anomaly">アノマリー</option>`,
+    ].join("");
+    planSel.value = idolPlan ? `compat:${idolPlan}` : "";
+  }
+
+  document.getElementById("pickerRarity").value = "";
+  document.getElementById("pickerUpgraded").value = "";
+  document.getElementById("pickerModal").classList.remove("hidden");
+  document.getElementById("pickerModal").classList.add("flex");
+  renderPickerGrid();
+  setTimeout(() => document.getElementById("pickerSearch").focus(), 30);
+}
+
+function closePicker() {
+  document.getElementById("pickerModal").classList.add("hidden");
+  document.getElementById("pickerModal").classList.remove("flex");
+}
+
+function renderPickerGrid() {
+  if (!PICKER_CTX || !GK) return;
+  const q = document.getElementById("pickerSearch").value.trim().toLowerCase();
+  const plan = document.getElementById("pickerPlan").value;
+  const source = document.getElementById("pickerSource").value;
+  const rarity = document.getElementById("pickerRarity").value;
+  const upg = document.getElementById("pickerUpgraded").value;
+  const stage = currentStageObj();
+  const idolId = SELECTED_IDOL_ID || currentIdolStageConfig().idol.idolId || 1;
+  const isItem = PICKER_CTX.kind === "pItem";
+
+  let list = (isItem ? GK.data.PItems.getAll() : GK.data.SkillCards.getAll())
+    .filter(x => isEntityAllowedForStage(x, PICKER_CTX.kind, stage));
+
+  list = list.filter(x => {
+    if (plan.startsWith("compat:")) {
+      const p = plan.slice(7);
+      if (x.plan !== p && x.plan !== "free") return false;
+    } else if (plan && x.plan !== plan) {
+      return false;
+    }
+    const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);
+    if (source === "pIdol" && !isSig) return false;
+    if (source === "support" && x.sourceType !== "support") return false;
+    if (source === "common" && isSig) return false;
+    if (rarity && x.rarity !== rarity) return false;
+    if (upg === "1" && !x.upgraded) return false;
+    if (upg === "0" && x.upgraded) return false;
+    if (q) {
+      const desc = GK.data.Descriptions.get(x) || "";
+      if (!String(x.name || "").toLowerCase().includes(q) && !desc.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
+  // 同じアイテム・スキルカードの「未強化 → 強化済(+)」が必ず交互（隣り合わせ）になるようペア順で整列
+  const groupMinId = new Map();
+  const pairKeyOf = (x) => `${x.sourceType}|${x.pIdolId || 0}|${x.plan}|${String(x.name || "").replace(/\+$/, "")}`;
+  for (const x of list) {
+    const k = pairKeyOf(x);
+    const prev = groupMinId.get(k);
+    if (prev == null || x.id < prev) groupMinId.set(k, x.id);
+  }
+  const rarityRank = { N: 0, R: 1, SR: 2, SSR: 3, L: 4 };
+  const orderRank = (x) => {
+    const rr = rarityRank[x.rarity] ?? 9;
+    if (isItem) {
+      const sr = x.sourceType === "pIdol" || entityIdolId(x) ? 0 : x.sourceType === "support" ? 1 : 2;
+      return sr * 10 + rr;
+    }
+    // スキルカード: 固有 (R→SR→SSR→L) / 通常 (R→SR→SSR) → サポカ (SR→SSR) → L
+    if (x.sourceType === "pIdol") return rr;
+    if (x.sourceType === "produce") return x.rarity === "L" ? 30 : 10 + rr;
+    if (x.sourceType === "support") return 20 + rr;
+    return 40 + rr;
+  };
+  list.sort((a, b) => {
+    const ra = orderRank(a), rb = orderRank(b);
+    if (ra !== rb) return ra - rb;
+    const ga = groupMinId.get(pairKeyOf(a)), gb = groupMinId.get(pairKeyOf(b));
+    if (ga !== gb) return ga - gb;
+    return (a.upgraded ? 1 : 0) - (b.upgraded ? 1 : 0) || a.id - b.id;
+  });
+
+  const shown = list.slice(0, 600);
+  const imgKind = isItem ? "pItems" : "skillCards";
+  const html = shown.map(x => {
+    const desc = GK.data.Descriptions.get(x) || "";
+    const pCls = PLAN_CLASS[x.plan] || PLAN_CLASS.free;
+    const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);
+    const isSup = x.sourceType === "support";
+    const qStr = isItem ? "" : `?idol=${idolId}`;
+    const cardBorder = x.upgraded ? "border-amber-300 bg-amber-50/25" : isSig ? "border-pink-200 bg-pink-50/15" : "border-slate-200";
+    return `
+      <button onclick="pickEntity(${x.id})" class="text-left border ${cardBorder} hover:border-pink-400 hover:bg-pink-50/50 rounded-xl p-2 flex gap-2 items-start transition-colors">
+        <img src="/api/gkdata/img/${imgKind}/${x.id}.png${qStr}" loading="lazy" onerror="this.style.visibility='hidden'" class="w-11 h-11 object-contain shrink-0 rounded">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1 flex-wrap">
+            <span class="font-bold text-slate-800 truncate">${esc(x.name)}</span>
+            ${x.upgraded ? `<span class="text-[9.5px] px-1 rounded bg-amber-100 text-amber-800 font-bold">強化+</span>` : `<span class="text-[9.5px] px-1 rounded bg-slate-100 text-slate-500">未強化</span>`}
+            ${isSig ? `<span class="text-[9.5px] px-1 rounded bg-pink-100 text-pink-700 font-bold">固有</span>` : isSup ? `<span class="text-[9.5px] px-1 rounded bg-sky-100 text-sky-700 font-bold">サポカ</span>` : ""}
+            <span class="text-[10px] px-1 rounded border ${pCls}">${PLAN_LABELS[x.plan] || x.plan}</span>
+            <span class="text-[10px] text-slate-400">${esc(x.rarity)}</span>
+          </div>
+          <div class="text-[10px] text-slate-500 line-clamp-2 mt-0.5">${esc(desc)}</div>
+        </div>
+      </button>
+    `;
+  }).join("");
+  document.getElementById("pickerGrid").innerHTML = html +
+    (list.length > shown.length ? `<div class="col-span-full text-center text-slate-400 py-2">他 ${list.length - shown.length} 件（検索で絞り込んでください）</div>` : "") ||
+    `<div class="col-span-full text-center text-slate-400 py-8">条件に合う候補がありません．</div>`;
+}
+
+function pickEntity(id) {
+  if (!PICKER_CTX) return;
+  if (PICKER_CTX.kind === "pItem") {
+    LOADOUT.pItemIds[PICKER_CTX.index] = id;
+  } else {
+    LOADOUT.skillCardIdGroups[PICKER_CTX.row][PICKER_CTX.col] = id;
+    LOADOUT.customizationGroups[PICKER_CTX.row][PICKER_CTX.col] = {};
+  }
+  closePicker();
+  renderAll();
+}
+
+// ================= カスタマイズモーダル =================
+function openCustModal(r, c) {
+  const id = LOADOUT.skillCardIdGroups[r][c];
+  const card = GK.data.SkillCards.getById(id);
+  if (!card) return;
+  CUST_CTX = { row: r, col: c };
+  document.getElementById("custTitle").textContent = `カスタマイズ：${card.name}`;
+  renderCustBody();
+  document.getElementById("custModal").classList.remove("hidden");
+  document.getElementById("custModal").classList.add("flex");
+}
+
+function closeCustModal() {
+  document.getElementById("custModal").classList.add("hidden");
+  document.getElementById("custModal").classList.remove("flex");
+  renderAll();
+}
+
+function renderCustBody() {
+  const { row, col } = CUST_CTX;
+  const card = GK.data.SkillCards.getById(LOADOUT.skillCardIdGroups[row][col]);
+  const cur = LOADOUT.customizationGroups[row][col] || {};
+  const total = Object.values(cur).reduce((a, b) => a + (Number(b) || 0), 0);
+  const avail = (card.availableCustomizations || []).map(cid => GK.data.Customizations.getById(cid)).filter(Boolean);
+  const typeNames = { effect: "効果", cost: "コスト", buff: "バフ", score: "パラメータ", genki: "元気" };
+  document.getElementById("custBody").innerHTML = `
+    <div class="flex items-center justify-between text-slate-500">
+      <span>合計カスタマイズ回数：<b>${total}</b> / 3</span>
+      <span class="text-[10px]">カード上に色付き数字で表示されます</span>
+    </div>
+    ${avail.map(cu => {
+      const v = Number(cur[cu.id] || 0);
+      const max = cu.max || 1;
+      const tCls = `c11n-${esc(cu.type)}`;
+      return `
+        <div class="flex items-center justify-between border ${v ? "border-slate-400 bg-slate-50/70" : "border-slate-200"} rounded-lg px-2.5 py-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="c11n-badge ${tCls} shrink-0" style="width:22px;height:22px;font-size:12px;">${v || ""}</span>
+            <div class="min-w-0">
+              <div class="font-bold text-slate-800 truncate">${esc(cu.name)}</div>
+              <div class="text-[11px] text-slate-500">${typeNames[cu.type] || cu.type}・上限 ${max} 回</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="stepCust('${cu.id}', -1, ${max})" class="w-7 h-7 rounded border hover:bg-slate-100 font-bold">-</button>
+            <span class="w-5 text-center font-bold num">${v}</span>
+            <button onclick="stepCust('${cu.id}', 1, ${max})" class="w-7 h-7 rounded border hover:bg-slate-100 font-bold">+</button>
+          </div>
+        </div>
+      `;
+    }).join("")}
+  `;
+}
+
+function stepCust(cid, delta, max) {
+  const { row, col } = CUST_CTX;
+  const cur = { ...(LOADOUT.customizationGroups[row][col] || {}) };
+  const total = Object.values(cur).reduce((a, b) => a + (Number(b) || 0), 0);
+  const next = (cur[cid] || 0) + delta;
+  if (next < 0 || next > max) return;
+  if (delta > 0 && total >= 3) return;
+  if (next === 0) delete cur[cid];
+  else cur[cid] = next;
+  LOADOUT.customizationGroups[row][col] = cur;
+  renderCustBody();
+}
+
+function clearCurrentCust() {
+  if (!CUST_CTX) return;
+  LOADOUT.customizationGroups[CUST_CTX.row][CUST_CTX.col] = {};
+  renderCustBody();
+}
+
+// ================= 共有 URL ＆ ローカル保存 =================
+function importFromUrl() {
+  const raw = document.getElementById("urlInput").value.trim();
+  if (!raw || !GK) return;
+  try {
+    const qStr = raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : raw;
+    const sp = new URLSearchParams(qStr);
+    const parsed = GK.loadout.loadoutFromSearchParams(sp);
+    if (!parsed.stageId) throw new Error("有効なステージ情報が見つかりません");
+    const st = GK.loadout.getStage(parsed.stageId, parsed.customStage);
+    STAGE_CAT = ["contest", "event", "idolRoad"].includes(st.type) ? st.type : "custom";
+    updateStageCatButtons();
+    LOADOUT = {
+      ...LOADOUT,
+      stageId: parsed.stageId,
+      customStage: parsed.customStage || LOADOUT.customStage,
+      enterPercents: !!parsed.enterPercents,
+      supportBonus: parsed.supportBonus ?? 0.1,
+      params: parsed.params,
+      pItemIds: Array.from({ length: 4 }, (_, i) => parsed.pItemIds[i] || 0),
+      skillCardIdGroups: parsed.skillCardIdGroups.length ? parsed.skillCardIdGroups : [[0,0,0,0,0,0],[0,0,0,0,0,0]],
+      customizationGroups: parsed.customizationGroups,
+    };
+    SELECTED_IDOL_ID = null;
+    renderStageList();
+    renderAll();
+    document.getElementById("urlInput").value = "";
+  } catch (e) {
+    showToast("URL の読み込みに失敗しました: " + e.message, "error");
+  }
+}
+
+async function copyShareUrl() {
+  try {
+    const sp = GK.loadout.loadoutToSearchParams(LOADOUT);
+    const url = `https://gktools.unoeins.org/simulator/?${sp.toString()}`;
+    await navigator.clipboard.writeText(url);
+    showToast("共有 URL をクリップボードにコピーしました．", "ok");
+  } catch (e) {
+    showToast("コピーに失敗しました: " + e.message, "error");
+  }
+}
+
+function getSavedList() {
+  try { return JSON.parse(localStorage.getItem("gkLocalLoadouts") || "[]"); } catch { return []; }
+}
+function setSavedList(list) {
+  localStorage.setItem("gkLocalLoadouts", JSON.stringify(list));
+  renderSavedDropdown();
+}
+function renderSavedDropdown() {
+  const list = getSavedList();
+  const sel = document.getElementById("savedLoadouts");
+  sel.innerHTML = `<option value="">保存済み編成（${list.length}件）...</option>` +
+    list.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join("");
+}
+function saveCurrentLoadout() {
+  const st = currentStageObj();
+  const defName = `${st.name || "カスタム"} (${LOADOUT.params.slice(0, 3).join("/")})`;
+  const inp = document.getElementById("saveNameInput");
+  inp.value = defName;
+  const m = document.getElementById("saveModal");
+  m.classList.remove("hidden");
+  m.classList.add("flex");
+  setTimeout(() => { inp.focus(); inp.select(); }, 30);
+}
+function closeSaveModal() {
+  const m = document.getElementById("saveModal");
+  m.classList.add("hidden");
+  m.classList.remove("flex");
+}
+function confirmSaveLoadout() {
+  const name = document.getElementById("saveNameInput").value.trim();
+  if (!name) return;
+  const list = getSavedList();
+  list.unshift({ name, stageCat: STAGE_CAT, loadout: structuredClone(LOADOUT), savedAt: new Date().toISOString() });
+  setSavedList(list.slice(0, 50));
+  closeSaveModal();
+  showToast(`編成「${name}」を保存しました．`, "ok");
+}
+function loadSavedLoadout() {
+  const idx = document.getElementById("savedLoadouts").value;
+  if (idx === "") return;
+  const item = getSavedList()[Number(idx)];
+  if (!item) return;
+  STAGE_CAT = item.stageCat || "contest";
+  updateStageCatButtons();
+  SELECTED_IDOL_ID = null;
+  LOADOUT = structuredClone(item.loadout);
+  renderStageList();
+  renderAll();
+}
+function deleteSavedLoadout() {
+  const idx = document.getElementById("savedLoadouts").value;
+  if (idx === "") return;
+  const list = getSavedList();
+  list.splice(Number(idx), 1);
+  setSavedList(list);
+}
+
+// ================= 並列シミュレーション実行 =================
+async function runSimulation() {
+  if (!WORKER_READY) { showToast("エンジン初期化中です．少しお待ちください．", "info"); return; }
+  readParamInputs();
+  const totalRuns = parseInt(document.getElementById("numRuns").value, 10) || 2000;
+  const runId = ++ACTIVE_RUN_ID;
+  const stage = currentStageObj();
+  const t0 = performance.now();
+
+  document.getElementById("btnRun").disabled = true;
+  document.getElementById("workerCount").disabled = true;
+  document.getElementById("btnCancel").classList.remove("hidden");
+  document.getElementById("progressWrap").classList.remove("hidden");
+  document.getElementById("optBanner").classList.add("hidden");
+  LAST_OPT = null;
+
+  const numWorkers = WORKERS.length;
+  const chunkSize = Math.max(25, Math.min(100, Math.ceil(totalRuns / (numWorkers * 4))));
+  let remaining = totalRuns;
+  let done = 0;
+
+  const updateProgress = () => {
+    const pct = Math.min(100, Math.round((done / totalRuns) * 100));
+    document.getElementById("progressBar").style.width = `${pct}%`;
+    document.getElementById("progressPct").textContent = `${pct}%`;
+    document.getElementById("progressText").textContent = `${done.toLocaleString()} / ${totalRuns.toLocaleString()} 回（${numWorkers} 並列）`;
+  };
+  updateProgress();
+
+  const workerPromises = WORKERS.map(w => new Promise((resolve, reject) => {
+    const dispatch = () => {
+      if (ACTIVE_RUN_ID !== runId) {
+        w.postMessage({ type: "sim_cancel", runId });
+        w.removeEventListener("message", onMsg);
+        return resolve(null);
+      }
+      if (remaining > 0) {
+        const n = Math.min(chunkSize, remaining);
+        remaining -= n;
+        w.postMessage({ type: "sim_chunk", runId, numRuns: n });
+      } else {
+        w.postMessage({ type: "sim_finish", runId });
+      }
+    };
+    const onMsg = (ev) => {
+      const d = ev.data;
+      if (d.runId !== runId) return;
+      if (d.type === "sim_chunk_done") {
+        done += d.numRuns;
+        updateProgress();
+        dispatch();
+      } else if (d.type === "sim_result") {
+        w.removeEventListener("message", onMsg);
+        resolve(d.result);
+      } else if (d.type === "error") {
+        w.removeEventListener("message", onMsg);
+        reject(new Error(d.message));
+      }
+    };
+    w.addEventListener("message", onMsg);
+    w.postMessage({ type: "sim_start", runId, stage, loadout: LOADOUT, strategyName: "HeuristicStrategy", aiProfile: getActiveAiProfile() });
+    dispatch();
+  }));
+
+  try {
+    const parts = (await Promise.all(workerPromises)).filter(Boolean);
+    if (ACTIVE_RUN_ID !== runId || !parts.length) return;
+    LAST_RESULT = GK.simUtils.mergeResults(parts);
+    const sec = ((performance.now() - t0) / 1000).toFixed(2);
+    document.getElementById("resultMeta").textContent =
+      `${stage.name || "カスタム"}・${LAST_RESULT.scores.length.toLocaleString()} 回完了（${sec} 秒 / ${numWorkers} 並列）`;
+    document.getElementById("btnOptimizeParams").disabled = false;
+    document.getElementById("btnExportSimCsv").disabled = false;
+    renderResultAll();
+  } catch (e) {
+    showToast("シミュレーションエラー: " + e.message, "error");
+  } finally {
+    document.getElementById("btnRun").disabled = false;
+    document.getElementById("workerCount").disabled = false;
+    document.getElementById("btnCancel").classList.add("hidden");
+    document.getElementById("progressWrap").classList.add("hidden");
+  }
+}
+
+function cancelSimulation() {
+  ACTIVE_RUN_ID++;
+}
+
+// ================= 統計・グラフ描画 =================
+function quantile(sorted, p) {
+  const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+function calcStats(vals) {
+  if (!vals || !vals.length) return null;
+  const s = [...vals].sort((a, b) => a - b);
+  const avg = Math.round(s.reduce((a, b) => a + b, 0) / s.length);
+  const q1 = Math.round(quantile(s, 0.25));
+  const med = Math.round(quantile(s, 0.5));
+  const q3 = Math.round(quantile(s, 0.75));
+  const iqr = q3 - q1;
+  const lo = q1 - 3 * iqr, hi = q3 + 3 * iqr;
+  const inside = s.filter(v => v >= lo && v <= hi);
+  return {
+    n: s.length, min: s[0], q1, avg, med, q3, max: s[s.length - 1],
+    wlo: inside[0], whi: inside[inside.length - 1],
+    outliers: s.filter(v => v < lo || v > hi),
+  };
+}
+
+function renderResultAll() {
+  if (!LAST_RESULT) return;
+  const st = calcStats(LAST_RESULT.scores);
+  document.getElementById("simTiles").innerHTML = [st.min, st.q1, st.avg, st.med, st.q3, st.max]
+    .map((v, i) => `<td class="${i === 2 ? "hero" : ""}">${v.toLocaleString()}</td>`).join("");
+  updateTargetRate();
+  renderDistChart(LAST_RESULT.scores, st);
+  renderCardStats();
+  renderRunLog();
+  renderRehearsalCompare();
+}
+
+function updateTargetRate() {
+  const el = document.getElementById("targetRateText");
+  const target = Number(document.getElementById("targetScoreInput").value);
+  if (!LAST_RESULT || !target || target <= 0) {
+    el.textContent = "目標スコアを入力すると達成率を計算します";
+    return;
+  }
+  const hit = LAST_RESULT.scores.filter(v => v >= target).length;
+  const rate = (hit / LAST_RESULT.scores.length) * 100;
+  el.innerHTML = `シミュ達成率: <span class="text-pink-700 text-sm">${rate.toFixed(2)}%</span>（${hit.toLocaleString()} / ${LAST_RESULT.scores.length.toLocaleString()} 回）`;
+  renderRehearsalCompare();
+}
+
+function renderDistChart(scores, st) {
+  const min = st.min, max = st.max;
+  const size = 1000 * Math.max(Math.floor((max - min) / 1000 / 80), 1);
+  const map = {};
+  for (const v of scores) { const b = Math.floor(v / size); map[b] = (map[b] || 0) + 1; }
+  const keys = Object.keys(map).map(Number);
+  const lo = Math.max(0, Math.min(...keys) - 1), hi = Math.max(...keys) + 1;
+  const labels = [], counts = [];
+  for (let k = lo; k <= hi; k++) { labels.push(k * size); counts.push(map[k] || 0); }
+  const total = scores.length, before = [];
+  counts.reduce((acc, v) => (before.push(acc), acc + v), 0);
+
+  const crosshair = {
+    id: "simCross",
+    afterEvent(chart, args) {
+      const e = args.event; let next = chart.$cross || null;
+      if (e.type === "mousemove") next = e.x >= chart.chartArea.left && e.x <= chart.chartArea.right ? { x: e.x } : null;
+      else if (e.type === "mouseout") next = null;
+      if ((chart.$cross?.x ?? null) !== (next?.x ?? null)) { chart.$cross = next; args.changed = true; }
+    },
+    afterDraw(chart) {
+      const c = chart.$cross; if (!c || !total) return;
+      const { ctx, chartArea, scales } = chart;
+      const raw = scales.x.getValueForPixel(c.x) + 0.5;
+      const i = Math.max(0, Math.min(counts.length - 1, Math.floor(raw))), f = Math.max(0, Math.min(1, raw - i));
+      const sc = Math.round(labels[i] + f * size), pct = ((before[i] + f * counts[i]) / total) * 100;
+      ctx.save(); ctx.strokeStyle = "rgba(15,23,42,.45)"; ctx.beginPath(); ctx.moveTo(c.x, chartArea.top); ctx.lineTo(c.x, chartArea.bottom); ctx.stroke();
+      const text = `${sc.toLocaleString()} · P${pct.toFixed(1)}`; ctx.font = "600 12px sans-serif";
+      const w = ctx.measureText(text).width + 16; let bx = c.x; if (bx + w > chartArea.right) bx = c.x - w;
+      ctx.fillStyle = "rgba(15,23,42,.9)"; ctx.beginPath(); ctx.roundRect(bx, Math.max(2, chartArea.top - 24), w, 20, 6); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.textBaseline = "top"; ctx.fillText(text, bx + 8, Math.max(2, chartArea.top - 24) + 4); ctx.restore();
+    },
+  };
+
+  if (DIST_CHART) DIST_CHART.destroy();
+  DIST_CHART = new Chart(document.getElementById("simDistChart"), {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [{
+        label: `シミュレーション (n=${total.toLocaleString()})`,
+        data: counts,
+        backgroundColor: ({ dataIndex }) => labels[dataIndex] <= st.med && st.med < labels[dataIndex] + size ? "#f59e0b" : "#0ea5e9",
+        borderRadius: { topLeft: 4, topRight: 4 },
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, layout: { padding: { top: 26 } },
+      plugins: {
+        legend: { display: true },
+        tooltip: { callbacks: { title: items => `${labels[items[0].dataIndex].toLocaleString()} 〜 ${(labels[items[0].dataIndex] + size - 1).toLocaleString()}` } },
+      },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 } } },
+    },
+    plugins: [crosshair],
+  });
+}
+
+// ================= パラメータ最適化 ＆ CSV 保存 =================
+function optimizeParams() {
+  if (!LAST_RESULT) return;
+  const cfg = currentIdolStageConfig();
+  const opt = GK.findOptimalParams({ scoreStats: LAST_RESULT.scoreStats, config: cfg, enterPercents: LOADOUT.enterPercents });
+  if (!opt) { showToast("最適化を計算できませんでした．", "error"); return; }
+  LAST_OPT = opt;
+  const gain = Math.round((opt.optimalScore - opt.baseScore) / LAST_RESULT.scores.length);
+  const p = opt.params;
+  document.getElementById("optText").innerHTML =
+    `⚡ 最適配分：<b>Vo ${p.vocal} / Da ${p.dance} / Vi ${p.visual}</b>（期待平均 <span class="text-emerald-700 font-bold">${gain >= 0 ? "+" : ""}${gain.toLocaleString()}</span>）`;
+  document.getElementById("optBanner").classList.remove("hidden");
+}
+
+function applyOptimizedParams() {
+  if (!LAST_OPT) return;
+  LOADOUT.params[0] = LAST_OPT.params.vocal;
+  LOADOUT.params[1] = LAST_OPT.params.dance;
+  LOADOUT.params[2] = LAST_OPT.params.visual;
+  renderAll();
+  document.getElementById("optBanner").classList.add("hidden");
+}
+
+async function exportSimCsv() {
+  if (!LAST_RESULT) return;
+  const content = LAST_RESULT.scores.join("\n");
+  try {
+    const res = await fetch("/api/save_text", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "simulator_scores.csv", content }),
+    });
+    const data = await res.json();
+    if (data.saved) showToast(`保存しました: ${data.saved}`, "ok");
+  } catch (e) {
+    showToast("保存に失敗しました: " + e.message, "error");
+  }
+}
+
+// ================= リハーサル実測比較 =================
+async function loadRehearsalSources() {
+  const sel = document.getElementById("cmpSource");
+  let sessions = [];
+  try { sessions = (await (await fetch("/api/auto/sessions")).json()).sessions || []; } catch {}
+  sel.innerHTML = `<option value="db">ダッシュボード全データ</option>` +
+    sessions.map(s => `<option value="session:${esc(s.id)}">周回 ${esc(s.id)}（${s.iterations}回）</option>`).join("");
+  await reloadRehearsalCompare();
+}
+
+async function reloadRehearsalCompare() {
+  const src = document.getElementById("cmpSource").value || "db";
+  try {
+    const res = await (await fetch(`/api/rehearsal_rows?source=${encodeURIComponent(src)}`)).json();
+    REHEARSAL_ROWS = res.rows || [];
+    REHEARSAL_NAMES = res.idol_names || {};
+  } catch {
+    REHEARSAL_ROWS = [];
+  }
+  renderRehearsalCompare();
+}
+
+function renderRehearsalCompare() {
+  const stg = Number(document.getElementById("cmpStage").value) || 0;
+  const slot = Number(document.getElementById("cmpSlot").value) || 0;
+  const realScores = [];
+  for (const r of REHEARSAL_ROWS) {
+    if (r.flags?.[stg] === "flagged") continue;
+    const v = r.scores?.[stg]?.[slot];
+    if (v > 0) realScores.push(v);
+  }
+  const simScores = LAST_RESULT?.scores || [];
+  const ok = realScores.length > 0 && simScores.length > 0;
+  document.getElementById("cmpEmpty").classList.toggle("hidden", ok);
+  document.getElementById("cmpContent").classList.toggle("hidden", !ok);
+  if (!ok) {
+    document.getElementById("cmpEmpty").textContent = !simScores.length
+      ? "まず左側からシミュレーションを実行してください．"
+      : `選択した枠（ステージ${stg + 1}・枠${slot + 1}）に実測リハーサルデータがありません．`;
+    return;
+  }
+
+  const rs = calcStats(realScores), ss = calcStats(simScores);
+  const target = Number(document.getElementById("targetScoreInput").value) || 0;
+  const rRate = target > 0 ? (realScores.filter(v => v >= target).length / realScores.length) * 100 : null;
+  const sRate = target > 0 ? (simScores.filter(v => v >= target).length / simScores.length) * 100 : null;
+  const diff = (a, b) => {
+    const d = a - b;
+    const pct = b ? ` (${d >= 0 ? "+" : ""}${((d / b) * 100).toFixed(1)}%)` : "";
+    const cls = d >= 0 ? "text-emerald-700" : "text-rose-700";
+    return `<span class="${cls} font-semibold">${d >= 0 ? "+" : ""}${d.toLocaleString()}${pct}</span>`;
+  };
+  const idolLabel = REHEARSAL_NAMES[`stg${stg + 1}_slot${slot + 1}`] || `ステージ${stg + 1}-枠${slot + 1}`;
+  document.getElementById("cmpTable").innerHTML = `
+    <thead><tr>
+      <th class="text-left">データ</th><th>件数</th><th>最小</th><th>Q1</th><th>平均</th><th>中央値</th><th>Q3</th><th>最大</th>
+      ${target > 0 ? `<th>目標達成率</th>` : ""}
+    </tr></thead>
+    <tbody>
+      <tr>
+        <td class="text-left font-bold text-pink-700">実測（${esc(idolLabel)}）</td>
+        <td>${rs.n.toLocaleString()}</td><td>${rs.min.toLocaleString()}</td><td>${rs.q1.toLocaleString()}</td>
+        <td class="font-bold">${rs.avg.toLocaleString()}</td><td>${rs.med.toLocaleString()}</td>
+        <td>${rs.q3.toLocaleString()}</td><td>${rs.max.toLocaleString()}</td>
+        ${target > 0 ? `<td class="font-bold">${rRate.toFixed(1)}%</td>` : ""}
+      </tr>
+      <tr>
+        <td class="text-left font-bold text-sky-700">シミュレーション</td>
+        <td>${ss.n.toLocaleString()}</td><td>${ss.min.toLocaleString()}</td><td>${ss.q1.toLocaleString()}</td>
+        <td class="font-bold">${ss.avg.toLocaleString()}</td><td>${ss.med.toLocaleString()}</td>
+        <td>${ss.q3.toLocaleString()}</td><td>${ss.max.toLocaleString()}</td>
+        ${target > 0 ? `<td class="font-bold">${sRate.toFixed(1)}%</td>` : ""}
+      </tr>
+      <tr class="bg-slate-50">
+        <td class="text-left font-semibold text-slate-600">差分（実測 − シミュ）</td>
+        <td>-</td><td>${diff(rs.min, ss.min)}</td><td>${diff(rs.q1, ss.q1)}</td>
+        <td>${diff(rs.avg, ss.avg)}</td><td>${diff(rs.med, ss.med)}</td>
+        <td>${diff(rs.q3, ss.q3)}</td><td>${diff(rs.max, ss.max)}</td>
+        ${target > 0 ? `<td class="font-semibold">${(rRate - sRate >= 0 ? "+" : "") + (rRate - sRate).toFixed(1)}pt</td>` : ""}
+      </tr>
+    </tbody>
+  `;
+
+  // 共通ビンでの相対度数（%）重ね合わせグラフ
+  const allMin = Math.min(rs.min, ss.min), allMax = Math.max(rs.max, ss.max);
+  const size = 1000 * Math.max(Math.floor((allMax - allMin) / 1000 / 45), 1);
+  const lo = Math.max(0, Math.floor(allMin / size) - 1), hi = Math.floor(allMax / size) + 1;
+  const labels = [], rPct = [], sPct = [];
+  const rMap = {}, sMap = {};
+  for (const v of realScores) { const b = Math.floor(v / size); rMap[b] = (rMap[b] || 0) + 1; }
+  for (const v of simScores) { const b = Math.floor(v / size); sMap[b] = (sMap[b] || 0) + 1; }
+  for (let k = lo; k <= hi; k++) {
+    labels.push(k * size);
+    rPct.push(Number((((rMap[k] || 0) / realScores.length) * 100).toFixed(2)));
+    sPct.push(Number((((sMap[k] || 0) / simScores.length) * 100).toFixed(2)));
+  }
+  if (CMP_CHART) CMP_CHART.destroy();
+  CMP_CHART = new Chart(document.getElementById("cmpChart"), {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        { label: `実測 (n=${rs.n})`, data: rPct, backgroundColor: "rgba(219, 39, 119, 0.55)", borderColor: "#db2777", borderWidth: 1 },
+        { label: `シミュ (n=${ss.n})`, data: sPct, backgroundColor: "rgba(14, 165, 233, 0.45)", borderColor: "#0284c7", borderWidth: 1 },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, title: { display: true, text: "割合 (%)" } },
+      },
+    },
+  });
+
+  // 並列 SVG 箱ひげ図
+  const W = 340, H = 300, L = 58, R = 16, T = 18, B = 32;
+  const loY = Math.max(0, Math.min(rs.wlo, ss.wlo, ...rs.outliers, ...ss.outliers) - (allMax - allMin) * 0.06);
+  const hiY = Math.max(rs.whi, ss.whi, ...rs.outliers, ...ss.outliers) + (allMax - allMin) * 0.06;
+  const y = v => T + (H - T - B) * (1 - (v - loY) / Math.max(1, hiY - loY));
+  let svg = "";
+  for (let i = 0; i <= 5; i++) {
+    const v = loY + ((hiY - loY) * i) / 5;
+    svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e2e8f0"/>` +
+      `<text x="${L - 6}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="#64748b">${Math.round(v).toLocaleString()}</text>`;
+  }
+  const boxes = [
+    { label: "実測", st: rs, cx: L + (W - L - R) * 0.28, fill: "#fce7f3", stroke: "#db2777" },
+    { label: "シミュ", st: ss, cx: L + (W - L - R) * 0.72, fill: "#e0f2fe", stroke: "#0284c7" },
+  ];
+  for (const b of boxes) {
+    const bw = 54;
+    svg += `<line x1="${b.cx}" x2="${b.cx}" y1="${y(b.st.whi)}" y2="${y(b.st.q3)}" stroke="${b.stroke}" stroke-width="2"/>` +
+      `<line x1="${b.cx}" x2="${b.cx}" y1="${y(b.st.q1)}" y2="${y(b.st.wlo)}" stroke="${b.stroke}" stroke-width="2"/>` +
+      `<line x1="${b.cx - 14}" x2="${b.cx + 14}" y1="${y(b.st.whi)}" y2="${y(b.st.whi)}" stroke="${b.stroke}" stroke-width="2"/>` +
+      `<line x1="${b.cx - 14}" x2="${b.cx + 14}" y1="${y(b.st.wlo)}" y2="${y(b.st.wlo)}" stroke="${b.stroke}" stroke-width="2"/>` +
+      `<rect x="${b.cx - bw / 2}" y="${y(b.st.q3)}" width="${bw}" height="${Math.max(1, y(b.st.q1) - y(b.st.q3))}" fill="${b.fill}" stroke="${b.stroke}" stroke-width="2"/>` +
+      `<line x1="${b.cx - bw / 2}" x2="${b.cx + bw / 2}" y1="${y(b.st.med)}" y2="${y(b.st.med)}" stroke="#f59e0b" stroke-width="2.5"/>` +
+      `<circle cx="${b.cx}" cy="${y(b.st.avg)}" r="3.5" fill="#fff" stroke="#0f172a" stroke-width="1.5"/>` +
+      `<text x="${b.cx}" y="${H - 10}" font-size="12" font-weight="700" text-anchor="middle" fill="${b.stroke}">${b.label}</text>`;
+  }
+  document.getElementById("cmpBox").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full">${svg}</svg>`;
+}
+
+// ================= 入れ替え探索 =================
+let EXPLORE_ITEMS_MAP = {};
+
+function generateCardCustomizations(card, mode) {
+  if (!card || mode === "none") return [{}];
+  const avail = (card.availableCustomizations || [])
+    .map(cid => GK.data.Customizations.getById(cid))
+    .filter(Boolean);
+  if (!avail.length) return [{}];
+
+  const all = [];
+  const cur = {};
+  const dfs = (idx, rem) => {
+    if (idx === avail.length) {
+      all.push({ ...cur });
+      return;
+    }
+    const cu = avail[idx];
+    const lim = Math.min(cu.max || 1, rem);
+    for (let k = 0; k <= lim; k++) {
+      if (k > 0) cur[cu.id] = k;
+      else delete cur[cu.id];
+      dfs(idx + 1, rem - k);
+    }
+    delete cur[cu.id];
+  };
+  dfs(0, 3);
+
+  if (mode === "all" || mode === "current_only") return all;
+  // "max": 極大構成（これ以上カスタムを足せない構成）＋素の状態
+  const maxTotal = Math.min(3, avail.reduce((a, c) => a + (c.max || 1), 0));
+  const picked = all.filter(c => {
+    const sum = Object.values(c).reduce((a, b) => a + b, 0);
+    return sum === 0 || sum === maxTotal;
+  });
+  return picked.length ? picked : [{}];
+}
+
+function formatCustInlineBadges(cust) {
+  const entries = Object.entries(cust || {})
+    .map(([cid, cnt]) => ({ cu: GK.data.Customizations.getById(cid), cnt: Number(cnt) || 0 }))
+    .filter(x => x.cu && x.cnt > 0);
+  if (!entries.length) return "";
+  return `<span class="inline-flex items-center gap-0.5 ml-1.5 align-middle">${entries.map(({ cu, cnt }) =>
+    `<span class="c11n-badge c11n-${esc(cu.type)}" style="width:15px;height:15px;font-size:10px;" title="${esc(cu.name)} ×${cnt}">${cnt}</span>`
+  ).join("")}</span>`;
+}
+
+function updateExploreCustUi() {
+  const slotVal = document.getElementById("expSlot")?.value || "";
+  const sel = document.getElementById("expCustMode");
+  if (sel) sel.disabled = slotVal.startsWith("pItem:");
+}
+
+function renderExploreSlotOptions() {
+  const sel = document.getElementById("expSlot");
+  const prev = sel.value;
+  const opts = [];
+  for (let i = 0; i < LOADOUT.pItemIds.length; i++) {
+    const it = LOADOUT.pItemIds[i] ? GK.data.PItems.getById(LOADOUT.pItemIds[i]) : null;
+    const role = i === 0 ? "固有" : "サポカ";
+    opts.push(`<option value="pItem:${i}">Pアイテム 枠${i + 1} [${role}]（現在: ${esc(it ? it.name : "空")}）</option>`);
+  }
+  LOADOUT.skillCardIdGroups.forEach((g, r) => {
+    g.forEach((id, c) => {
+      const card = id ? GK.data.SkillCards.getById(id) : null;
+      const role = c === 0 ? "固有" : "共通・サポカ";
+      opts.push(`<option value="card:${r}:${c}">メモリー${r + 1}-枠${c + 1} [${role}]（現在: ${esc(card ? card.name : "空")}）</option>`);
+    });
+  });
+  sel.innerHTML = opts.join("");
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  updateExploreCustUi();
+}
+
+async function runExplore() {
+  if (!WORKER_READY) return;
+  readParamInputs();
+  const slotVal = document.getElementById("expSlot").value;
+  const poolMode = document.getElementById("expPool").value;
+  const custMode = document.getElementById("expCustMode").value;
+  const runsPer = parseInt(document.getElementById("expRuns").value, 10) || 200;
+  const parts = slotVal.split(":");
+  const isItem = parts[0] === "pItem";
+  const isFirstSlot = isItem ? Number(parts[1]) === 0 : Number(parts[2]) === 0;
+  const stage = currentStageObj();
+  const cfg = currentIdolStageConfig();
+  const plan = (stage.plan && stage.plan !== "free") ? stage.plan : cfg.idol.plan;
+
+  let pool = [];
+  if (isItem) {
+    pool = GK.data.PItems.getAll().filter(x => {
+      if (!isEntityAllowedForStage(x, "pItem", stage)) return false;
+      if (isFirstSlot) {
+        if (x.sourceType !== "pIdol") return false;
+      } else {
+        if (x.sourceType !== "support") return false;
+      }
+      if (plan && x.plan !== plan && x.plan !== "free") return false;
+      if (isFirstSlot && poolMode === "plan_upgraded" && !x.upgraded) return false;
+      if (poolMode === "ssr_upgraded" && (x.rarity !== "SSR" || (isFirstSlot && !x.upgraded))) return false;
+      return true;
+    });
+  } else if (custMode === "current_only") {
+    const r = Number(parts[1]), c = Number(parts[2]);
+    const curId = LOADOUT.skillCardIdGroups[r]?.[c];
+    const curCard = curId ? GK.data.SkillCards.getById(curId) : null;
+    if (!curCard) {
+      showToast("その枠にスキルカードが入っていません．カードを入れてから実行してください．", "error");
+      return;
+    }
+    pool = [curCard];
+  } else {
+    pool = GK.data.SkillCards.getAll().filter(x => {
+      if (!isEntityAllowedForStage(x, "skillCard", stage)) return false;
+      const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);
+      if (isFirstSlot) {
+        if (x.sourceType !== "pIdol") return false;
+      } else {
+        if (isSig) return false;
+      }
+      if (plan && x.plan !== plan && x.plan !== "free") return false;
+      if (poolMode === "plan_upgraded" && !x.upgraded) return false;
+      if (poolMode === "ssr_upgraded" && (!x.upgraded || x.rarity !== "SSR")) return false;
+      return true;
+    });
+  }
+
+  // 現在編成を先頭（ベースライン）として入れる
+  const curCust = !isItem ? (LOADOUT.customizationGroups[Number(parts[1])]?.[Number(parts[2])] || {}) : {};
+  const items = [{ key: "current", id: -1, name: "【現在の編成】", customizations: curCust, loadout: structuredClone(LOADOUT) }];
+  for (const ent of pool) {
+    if (isItem) {
+      const next = structuredClone(LOADOUT);
+      const idx = Number(parts[1]);
+      if (next.pItemIds.includes(ent.id) && next.pItemIds[idx] !== ent.id) continue;
+      next.pItemIds[idx] = ent.id;
+      items.push({ key: String(ent.id), id: ent.id, name: ent.name, customizations: {}, loadout: next });
+    } else {
+      const r = Number(parts[1]), c = Number(parts[2]);
+      const baseNext = structuredClone(LOADOUT);
+      baseNext.skillCardIdGroups[r][c] = ent.id;
+      baseNext.customizationGroups[r][c] = {};
+      if (GK.loadout.loadoutProblems(baseNext).length) continue;
+
+      const custList = generateCardCustomizations(ent, custMode);
+      custList.forEach((cust, ci) => {
+        const next = structuredClone(baseNext);
+        next.customizationGroups[r][c] = { ...cust };
+        const key = `${ent.id}#${ci}`;
+        items.push({ key, id: ent.id, name: ent.name, customizations: { ...cust }, loadout: next });
+      });
+    }
+  }
+  EXPLORE_ITEMS_MAP = Object.fromEntries(items.map(x => [x.key, x]));
+
+  const runId = ++EXPLORE_RUN_ID;
+  const seed = Math.floor(Math.random() * 1e9);
+  document.getElementById("btnExplore").disabled = true;
+  document.getElementById("btnExploreCancel").classList.remove("hidden");
+  const prog = document.getElementById("expProgress");
+  prog.classList.remove("hidden");
+  prog.textContent = `探索中: 0 / ${items.length} 候補...`;
+
+  const buckets = Array.from({ length: WORKERS.length }, () => []);
+  items.forEach((it, idx) => buckets[idx % WORKERS.length].push(it));
+  const doneByWorker = new Array(WORKERS.length).fill(0);
+
+  const workerJobs = WORKERS.map((w, wi) => new Promise((resolve, reject) => {
+    if (!buckets[wi].length) return resolve([]);
+    const onMsg = (ev) => {
+      const d = ev.data;
+      if (d.runId !== runId) return;
+      if (d.type === "batch_progress") {
+        doneByWorker[wi] = d.done;
+        const tot = doneByWorker.reduce((a, b) => a + b, 0);
+        prog.textContent = `探索中: ${tot} / ${items.length} 候補（${runsPer}回/候補・${WORKERS.length}並列）`;
+      } else if (d.type === "batch_result") {
+        w.removeEventListener("message", onMsg);
+        resolve(d.results || []);
+      } else if (d.type === "error") {
+        w.removeEventListener("message", onMsg);
+        reject(new Error(d.message));
+      }
+    };
+    w.addEventListener("message", onMsg);
+    w.postMessage({
+      type: "score_batch", runId, stage, items: buckets[wi], seed,
+      runsPerCandidate: runsPer, strategyName: "HeuristicStrategy", aiProfile: getActiveAiProfile(),
+    });
+  }));
+
+  try {
+    const resList = (await Promise.all(workerJobs)).flat();
+    if (EXPLORE_RUN_ID !== runId) return;
+    const nameMap = Object.fromEntries(items.map(x => [x.key, x.name]));
+    const base = resList.find(r => r.key === "current");
+    const baseAvg = base ? base.avg : 0;
+    const sorted = [...resList].sort((a, b) => b.avg - a.avg);
+    const tbody = sorted.slice(0, 60).map((r, i) => {
+      const itemMeta = EXPLORE_ITEMS_MAP[r.key] || { name: r.key, customizations: {} };
+      const diff = r.avg - baseAvg;
+      const diffCls = diff > 0 ? "text-emerald-700 font-bold" : diff < 0 ? "text-rose-600" : "text-slate-500";
+      const isBase = r.key === "current";
+      const badges = formatCustInlineBadges(itemMeta.customizations);
+      return `
+        <tr class="${isBase ? "bg-amber-50 font-bold" : ""}">
+          <td class="text-center">${i + 1}</td>
+          <td class="text-left">${esc(itemMeta.name)}${badges}</td>
+          <td class="text-right font-bold">${r.avg.toLocaleString()}</td>
+          <td class="text-right ${diffCls}">${isBase ? "-" : `${diff >= 0 ? "+" : ""}${diff.toLocaleString()}`}</td>
+          <td class="text-right">${r.median.toLocaleString()}</td>
+          <td class="text-center">
+            ${isBase ? "-" : `<button onclick="applyExplorePick('${slotVal}', '${esc(r.key)}')" class="bg-pink-600 hover:bg-pink-700 text-white text-[11px] px-2 py-0.5 rounded">採用</button>`}
+          </td>
+        </tr>
+      `;
+    }).join("");
+    document.querySelector("#expTable tbody").innerHTML = tbody;
+    prog.textContent = `完了：${sorted.length} 候補を評価しました（上位 60 件を表示）`;
+  } catch (e) {
+    showToast("探索エラー: " + e.message, "error");
+  } finally {
+    document.getElementById("btnExplore").disabled = false;
+    document.getElementById("btnExploreCancel").classList.add("hidden");
+  }
+}
+
+function cancelExplore() {
+  const id = EXPLORE_RUN_ID;
+  EXPLORE_RUN_ID++;
+  for (const w of WORKERS) w.postMessage({ type: "sim_cancel", runId: id });
+}
+
+function applyExplorePick(slotVal, itemKey) {
+  const meta = EXPLORE_ITEMS_MAP[itemKey];
+  if (!meta) return;
+  const parts = slotVal.split(":");
+  if (parts[0] === "pItem") {
+    LOADOUT.pItemIds[Number(parts[1])] = meta.id;
+  } else {
+    const r = Number(parts[1]), c = Number(parts[2]);
+    LOADOUT.skillCardIdGroups[r][c] = meta.id;
+    LOADOUT.customizationGroups[r][c] = { ...(meta.customizations || {}) };
+  }
+  renderAll();
+  showToast(`「${meta.name}」を採用しました．`, "ok");
+}
+
+// ================= カード統計 ＆ サンプルログ =================
+function renderCardStats() {
+  if (!LAST_RESULT?.cardUsage) return;
+  const cu = LAST_RESULT.cardUsage;
+  const n = cu.numRuns || LAST_RESULT.scores.length || 1;
+  const agg = {};
+  for (const turn of cu.turns || []) {
+    if (!turn) continue;
+    for (const [k, v] of Object.entries(turn)) {
+      const id = v.id;
+      if (!agg[id]) agg[id] = { id, use: 0, draw: 0, score: 0 };
+      agg[id].use += v.use || 0;
+      agg[id].draw += v.draw || 0;
+    }
+  }
+  for (const turn of LAST_RESULT.scoreStats?.turns || []) {
+    if (!turn?.byEntity) continue;
+    for (const ent of Object.values(turn.byEntity)) {
+      if (ent.type === "skillCard") {
+        if (!agg[ent.id]) agg[ent.id] = { id: ent.id, use: 0, draw: 0, score: 0 };
+        agg[ent.id].score += ent.score || 0;
+      }
+    }
+  }
+  const rows = Object.values(agg).sort((a, b) => b.score - a.score || b.use - a.use);
+  document.querySelector("#cardStatsTable tbody").innerHTML = rows.map(r => {
+    const card = GK.data.SkillCards.getById(r.id);
+    const useAvg = (r.use / n).toFixed(2);
+    const useRate = r.draw ? ((r.use / r.draw) * 100).toFixed(1) + "%" : "-";
+    const scoreAvg = Math.round(r.score / n).toLocaleString();
+    return `<tr>
+      <td class="text-left font-medium">${esc(card ? card.name : `Card#${r.id}`)}</td>
+      <td class="text-right">${useAvg}</td>
+      <td class="text-right">${useRate}</td>
+      <td class="text-right font-bold">${scoreAvg}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="4" class="text-center text-slate-400 py-4">データなし</td></tr>`;
+}
+
+function renderRunLog() {
+  const box = document.getElementById("runLogBox");
+  if (!LAST_RESULT) return;
+  const run = LOG_KIND === "max" ? LAST_RESULT.maxRun : LOG_KIND === "min" ? LAST_RESULT.minRun : LAST_RESULT.averageRun;
+  if (!run?.logs) { box.innerHTML = `<div class="text-slate-400">ログなし</div>`; return; }
+  const lines = [`<div class="font-bold text-slate-800 pb-1 border-b border-slate-200">合計スコア: ${run.score.toLocaleString()}</div>`];
+  for (const entry of run.logs) {
+    if (entry.logType === "startTurn") {
+      const d = entry.data;
+      lines.push(`<div class="pt-1.5 font-bold text-sky-800">--- ターン ${d.num} [${TURN_LABELS[d.type] || d.type}] 倍率 ${Math.round((d.multiplier || 1) * 100)}% ---</div>`);
+    } else if (entry.logType === "hand") {
+      const d = entry.data;
+      const cards = (d.handCards || []).map((hc, i) => {
+        const c = GK.data.SkillCards.getById(hc.id);
+        const sc = d.scores?.[i];
+        const mark = i === d.selectedIndex ? "★" : "";
+        return `${mark}${c ? c.name : hc.id}${sc != null ? `(${Math.round(sc)})` : ""}`;
+      }).join(" / ");
+      lines.push(`<div class="text-slate-600 pl-2">手札: ${esc(cards)}</div>`);
+    } else if (entry.logType === "entityStart") {
+      const d = entry.data;
+      const ent = d.type === "pItem" ? GK.data.PItems.getById(d.id) : GK.data.SkillCards.getById(d.id);
+      if (ent) lines.push(`<div class="text-pink-700 pl-2 font-semibold">▶ 発動: ${esc(ent.name)}</div>`);
+    }
+  }
+  box.innerHTML = lines.join("");
+}
+
+// ================= AI キャリブレーション ＆ 実機観戦学習 =================
+const WEIGHT_KEYS = ["buff", "score", "stamina", "hand", "cardsUsed"];
+let AI_PROFILES = [];
+let AI_PROFILE = {
+  name: "標準 AI",
+  weights: { buff: 1, score: 1, stamina: 1, hand: 1, cardsUsed: 1 },
+  cardPriority: {},
+};
+let WATCHER_POLL = null;
+let WATCHER_EVENTS = [];
+let MANUAL_EVENTS = [];
+let CAL_RUN_ID = 0;
+
+function isCustomAiActive(prof = AI_PROFILE) {
+  const w = prof?.weights || {};
+  const wMod = WEIGHT_KEYS.some(k => Math.abs((Number(w[k]) || 1) - 1) > 1e-4);
+  const cMod = Object.values(prof?.cardPriority || {}).some(v => Math.abs((Number(v) || 100) - 100) > 1e-4);
+  return wMod || cMod;
+}
+
+function getActiveAiProfile() {
+  return isCustomAiActive(AI_PROFILE) ? structuredClone(AI_PROFILE) : null;
+}
+
+function updateAiActiveBadge() {
+  const active = isCustomAiActive(AI_PROFILE);
+  const badge = document.getElementById("aiActiveBadge");
+  badge.classList.toggle("hidden", !active);
+  if (active) {
+    const w = AI_PROFILE.weights;
+    const cCount = Object.values(AI_PROFILE.cardPriority || {}).filter(v => Math.abs((Number(v) || 100) - 100) > 1e-4).length;
+    document.getElementById("aiActiveText").textContent =
+      `🧠 カスタム AI 適用中（${AI_PROFILE.name || "調整中"} / バフ${w.buff.toFixed(2)}・スコア${w.score.toFixed(2)}${cCount ? `・カード補正 ${cCount}件` : ""}）`;
+  }
+}
+
+function deckCardIds() {
+  if (!GK) return [];
+  const cfg = currentIdolStageConfig();
+  const ids = [...LOADOUT.skillCardIdGroups.flat().filter(Boolean), ...(cfg.defaultCardIds || [])];
+  return [...new Set(ids)];
+}
+
+function syncAiWeightSliders() {
+  for (const k of WEIGHT_KEYS) {
+    const v = Number(AI_PROFILE.weights[k] ?? 1);
+    const sl = document.getElementById(`wSlider_${k}`);
+    const lb = document.getElementById(`wVal_${k}`);
+    if (sl) sl.value = String(v);
+    if (lb) lb.textContent = v.toFixed(2);
+  }
+  updateAiActiveBadge();
+}
+
+function renderAiCardSliders() {
+  const box = document.getElementById("aiCardPriorityList");
+  if (!box || !GK) return;
+  const ids = deckCardIds();
+  if (!ids.length) {
+    box.innerHTML = `<div class="text-slate-400 col-span-full py-2">編成にカードがありません．</div>`;
+    return;
+  }
+  box.innerHTML = ids.map(id => {
+    const c = GK.data.SkillCards.getById(id);
+    const pct = Math.round(Number(AI_PROFILE.cardPriority[id] ?? 100));
+    const cls = pct > 100 ? "text-emerald-700 font-bold" : pct < 100 ? "text-rose-700 font-bold" : "text-slate-500";
+    return `
+      <div class="flex items-center gap-2 border border-slate-200 rounded-lg px-2 py-1 bg-white">
+        <span class="flex-1 truncate font-medium text-slate-800" title="${esc(c ? c.name : id)}">${esc(c ? c.name : `Card#${id}`)}</span>
+        <input type="range" min="20" max="250" step="5" value="${pct}" class="w-24 accent-pink-600"
+          oninput="setCardPriority(${id}, Number(this.value), this.nextElementSibling)">
+        <span class="w-11 text-right num text-[11px] ${cls}">${pct}%</span>
+      </div>
+    `;
+  }).join("");
+}
+
+function setCardPriority(id, val, labelEl) {
+  if (val === 100) delete AI_PROFILE.cardPriority[id];
+  else AI_PROFILE.cardPriority[id] = val;
+  if (labelEl) {
+    labelEl.textContent = `${val}%`;
+    labelEl.className = "w-11 text-right num text-[11px] " + (val > 100 ? "text-emerald-700 font-bold" : val < 100 ? "text-rose-700 font-bold" : "text-slate-500");
+  }
+  updateAiActiveBadge();
+}
+
+function resetAiProfile() {
+  AI_PROFILE = {
+    name: "標準 AI",
+    weights: { buff: 1, score: 1, stamina: 1, hand: 1, cardsUsed: 1 },
+    cardPriority: {},
+  };
+  document.getElementById("aiProfileSelect").value = "";
+  syncAiWeightSliders();
+  renderAiCardSliders();
+  showToast("AI 設定を標準（デフォルト）に戻しました．", "info");
+}
+
+async function loadAiProfiles() {
+  try {
+    const res = await (await fetch("/api/ai_profiles")).json();
+    AI_PROFILES = Array.isArray(res.profiles) ? res.profiles : [];
+  } catch {
+    AI_PROFILES = [];
+  }
+  renderAiProfileSelect();
+}
+
+function renderAiProfileSelect() {
+  const sel = document.getElementById("aiProfileSelect");
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">標準 AI（デフォルト）</option>` +
+    AI_PROFILES.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("");
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+async function persistAiProfiles() {
+  const res = await fetch("/api/ai_profiles", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ profiles: AI_PROFILES }),
+  });
+  if (!res.ok) throw new Error("プロファイルの保存に失敗しました");
+}
+
+function openAiSaveModal() {
+  const st = currentStageObj();
+  const idol = SELECTED_IDOL_ID ? idolNameById(SELECTED_IDOL_ID) : "";
+  const def = `${st.name || "カスタム"}${idol ? " " + idol : ""} AI`;
+  const inp = document.getElementById("aiSaveNameInput");
+  inp.value = AI_PROFILE.name && AI_PROFILE.name !== "標準 AI" ? AI_PROFILE.name : def;
+  const m = document.getElementById("aiSaveModal");
+  m.classList.remove("hidden");
+  m.classList.add("flex");
+  setTimeout(() => { inp.focus(); inp.select(); }, 30);
+}
+
+function closeAiSaveModal() {
+  const m = document.getElementById("aiSaveModal");
+  m.classList.add("hidden");
+  m.classList.remove("flex");
+}
+
+async function confirmSaveAiProfile() {
+  const name = document.getElementById("aiSaveNameInput").value.trim();
+  if (!name) return;
+  const entry = {
+    name,
+    weights: { ...AI_PROFILE.weights },
+    cardPriority: { ...AI_PROFILE.cardPriority },
+    savedAt: new Date().toISOString(),
+  };
+  const idx = AI_PROFILES.findIndex(p => p.name === name);
+  if (idx >= 0) AI_PROFILES[idx] = entry;
+  else AI_PROFILES.unshift(entry);
+  try {
+    await persistAiProfiles();
+    AI_PROFILE = structuredClone(entry);
+    renderAiProfileSelect();
+    document.getElementById("aiProfileSelect").value = String(idx >= 0 ? idx : 0);
+    updateAiActiveBadge();
+    closeAiSaveModal();
+    showToast(`AI プロファイル「${name}」を保存しました．`, "ok");
+  } catch (e) {
+    showToast(e.message, "error");
+  }
+}
+
+async function deleteAiProfile() {
+  const sel = document.getElementById("aiProfileSelect");
+  if (sel.value === "") return;
+  const idx = Number(sel.value);
+  const removed = AI_PROFILES.splice(idx, 1)[0];
+  try {
+    await persistAiProfiles();
+    renderAiProfileSelect();
+    sel.value = "";
+    showToast(`プロファイル「${removed?.name || ""}」を削除しました．`, "info");
+  } catch (e) {
+    showToast(e.message, "error");
+  }
+}
+
+function currentRealScores() {
+  const stg = Number(document.getElementById("cmpStage")?.value) || 0;
+  const slot = Number(document.getElementById("cmpSlot")?.value) || 0;
+  const out = [];
+  for (const r of REHEARSAL_ROWS) {
+    if (r.flags?.[stg] === "flagged") continue;
+    const v = r.scores?.[stg]?.[slot];
+    if (v > 0) out.push(v);
+  }
+  return { stg, slot, scores: out };
+}
+
+function updateCalTargetSummary() {
+  const el = document.getElementById("calTargetSummary");
+  if (!el) return;
+  const { stg, slot, scores } = currentRealScores();
+  if (!scores.length) {
+    el.textContent = `ステージ${stg + 1}-枠${slot + 1}（実測データなし：「⚖ 実測比較」タブでデータ元を選択してください）`;
+    return;
+  }
+  const st = calcStats(scores);
+  el.innerHTML = `<b>ステージ${stg + 1}-枠${slot + 1}</b>（n=${st.n} / 平均 ${st.avg.toLocaleString()} / 中央値 ${st.med.toLocaleString()}）`;
+}
+
+// 並列 Worker で候補プロファイル群を一括評価する共通ヘルパー
+async function evalCalibrationCandidates(candidates, runsPer, seed, onProg) {
+  const runId = ++CAL_RUN_ID;
+  const stage = currentStageObj();
+  const buckets = Array.from({ length: WORKERS.length }, () => []);
+  candidates.forEach((c, i) => buckets[i % WORKERS.length].push(c));
+  const doneByWorker = new Array(WORKERS.length).fill(0);
+
+  const jobs = WORKERS.map((w, wi) => new Promise((resolve, reject) => {
+    if (!buckets[wi].length) return resolve([]);
+    const onMsg = (ev) => {
+      const d = ev.data;
+      if (d.runId !== runId) return;
+      if (d.type === "batch_progress") {
+        doneByWorker[wi] = d.done;
+        onProg(doneByWorker.reduce((a, b) => a + b, 0), candidates.length);
+      } else if (d.type === "batch_result") {
+        w.removeEventListener("message", onMsg);
+        resolve(d.results || []);
+      } else if (d.type === "error") {
+        w.removeEventListener("message", onMsg);
+        reject(new Error(d.message));
+      }
+    };
+    w.addEventListener("message", onMsg);
+    w.postMessage({
+      type: "calibrate_batch", runId, stage, loadout: LOADOUT,
+      candidates: buckets[wi], seed, runsPerCandidate: runsPer,
+    });
+  }));
+  return (await Promise.all(jobs)).flat();
+}
+
+function distributionLoss(sim, real) {
+  return Math.abs(sim.avg - real.avg) * 1.0 +
+    Math.abs(sim.median - real.med) * 0.8 +
+    Math.abs(sim.q1 - real.q1) * 0.4 +
+    Math.abs(sim.q3 - real.q3) * 0.4;
+}
+
+async function runScoreCalibration() {
+  if (!WORKER_READY) { showToast("エンジン初期化中です．", "info"); return; }
+  readParamInputs();
+  const { scores } = currentRealScores();
+  if (scores.length < 3) {
+    showToast("実測データが 3 件以上必要です．「⚖ 実測比較」タブでセッションを選んでください．", "error");
+    return;
+  }
+  const realSt = calcStats(scores);
+  const runsPer = parseInt(document.getElementById("calRuns").value, 10) || 250;
+  const btn = document.getElementById("btnCalScore");
+  const statusEl = document.getElementById("calScoreStatus");
+  btn.disabled = true;
+  statusEl.classList.remove("hidden");
+
+  const seed = Math.floor(Math.random() * 1e9);
+  const baseCardPriority = { ...AI_PROFILE.cardPriority };
+
+  try {
+    // 第 1 段階：主要 3 重み（buff / score / stamina）＋ 基準点の粗探索
+    const stage1 = [
+      { key: "default", aiProfile: { weights: { buff: 1, score: 1, stamina: 1, hand: 1, cardsUsed: 1 }, cardPriority: baseCardPriority } },
+    ];
+    for (const b of [0.5, 0.8, 1.25, 1.7]) {
+      for (const sc of [0.5, 1.0, 1.6]) {
+        stage1.push({ key: `b${b}_s${sc}`, aiProfile: { weights: { buff: b, score: sc, stamina: 1, hand: 1, cardsUsed: 1 }, cardPriority: baseCardPriority } });
+      }
+    }
+    for (const st of [0.4, 1.6, 2.2]) {
+      stage1.push({ key: `st${st}`, aiProfile: { weights: { buff: 1, score: 1, stamina: st, hand: 1, cardsUsed: 1 }, cardPriority: baseCardPriority } });
+    }
+    for (const h of [0.5, 1.7]) {
+      for (const cu of [0.5, 1.7]) {
+        stage1.push({ key: `h${h}_c${cu}`, aiProfile: { weights: { buff: 1, score: 1, stamina: 1, hand: h, cardsUsed: cu }, cardPriority: baseCardPriority } });
+      }
+    }
+
+    statusEl.textContent = `第 1 段階（粗探索）：0 / ${stage1.length} 候補...`;
+    const r1 = await evalCalibrationCandidates(stage1, runsPer, seed, (d, t) => {
+      statusEl.textContent = `第 1 段階（粗探索）：${d} / ${t} 候補（${runsPer}回/候補・${WORKERS.length}並列）`;
+    });
+    const baseRes = r1.find(x => x.key === "default");
+    const best1 = [...r1].sort((a, b) => distributionLoss(a, realSt) - distributionLoss(b, realSt))[0];
+
+    // 第 2 段階：第 1 段階の最良点から 5 軸の微調整（座標探索）
+    const w0 = { ...best1.aiProfile.weights };
+    const stage2 = [{ key: "best1", aiProfile: best1.aiProfile }];
+    for (const k of WEIGHT_KEYS) {
+      for (const delta of [-0.25, -0.1, 0.1, 0.25]) {
+        const nw = { ...w0, [k]: Math.max(0.2, Math.min(2.5, Math.round((w0[k] + delta) * 100) / 100)) };
+        stage2.push({ key: `${k}_${delta}`, aiProfile: { weights: nw, cardPriority: baseCardPriority } });
+      }
+    }
+
+    statusEl.textContent = `第 2 段階（微調整）：0 / ${stage2.length} 候補...`;
+    const r2 = await evalCalibrationCandidates(stage2, Math.round(runsPer * 1.4), seed + 999, (d, t) => {
+      statusEl.textContent = `第 2 段階（微調整）：${d} / ${t} 候補（${Math.round(runsPer * 1.4)}回/候補・${WORKERS.length}並列）`;
+    });
+    const best2 = [...r2].sort((a, b) => distributionLoss(a, realSt) - distributionLoss(b, realSt))[0];
+
+    AI_PROFILE = {
+      name: "スコア自動調整 AI",
+      weights: { ...best2.aiProfile.weights },
+      cardPriority: baseCardPriority,
+    };
+    syncAiWeightSliders();
+
+    const beforeDiff = baseRes ? Math.round(baseRes.avg - realSt.avg) : 0;
+    const afterDiff = Math.round(best2.avg - realSt.avg);
+    statusEl.innerHTML =
+      `✅ <b>自動調整完了！</b> 実測平均 <b>${realSt.avg.toLocaleString()}</b> に対し，平均差が ` +
+      `<b>${beforeDiff >= 0 ? "+" : ""}${beforeDiff.toLocaleString()}</b> → ` +
+      `<b class="text-emerald-700">${afterDiff >= 0 ? "+" : ""}${afterDiff.toLocaleString()}</b> に改善しました．` +
+      `（バフ ${AI_PROFILE.weights.buff.toFixed(2)} / スコア ${AI_PROFILE.weights.score.toFixed(2)} / 体力 ${AI_PROFILE.weights.stamina.toFixed(2)} / 手札 ${AI_PROFILE.weights.hand.toFixed(2)} / 使用数 ${AI_PROFILE.weights.cardsUsed.toFixed(2)}）`;
+    showToast("実測スコアに最適化した AI 重みを適用しました．", "ok");
+  } catch (e) {
+    statusEl.textContent = `⚠ エラー: ${e.message}`;
+    showToast("自動調整エラー: " + e.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ================= 実機観戦ウォッチャー ＆ 札切り学習 =================
+function watcherPayload() {
+  return {
+    card_ids: deckCardIds(),
+    idol_id: SELECTED_IDOL_ID || currentIdolStageConfig().idol.idolId || 1,
+    region: [
+      Number(document.getElementById("wRegX").value) || 0.05,
+      Number(document.getElementById("wRegY").value) || 0.68,
+      Number(document.getElementById("wRegW").value) || 0.90,
+      Number(document.getElementById("wRegH").value) || 0.28,
+    ],
+    threshold: Number(document.getElementById("wThr").value) || 0.60,
+  };
+}
+
+async function probeWatcher() {
+  const payload = watcherPayload();
+  if (!payload.card_ids.length) { showToast("編成にカードを入れてから実行してください．", "error"); return; }
+  showToast("ゲーム画面を撮影して手札認識テスト中...", "info");
+  try {
+    const res = await fetch("/api/watcher/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "認識テスト失敗");
+    const wrap = document.getElementById("watchPreviewWrap");
+    wrap.classList.remove("hidden");
+    document.getElementById("watchPreviewImg").src = `/api/watcher/preview?t=${Date.now()}`;
+    const [rx, ry, rw, rh] = data.region;
+    let svg = `<rect x="${rx * 1000}" y="${ry * 1000}" width="${rw * 1000}" height="${rh * 1000}" fill="none" stroke="#0ea5e9" stroke-width="4" stroke-dasharray="10 6"/>`;
+    for (const d of data.detected || []) {
+      const c = GK.data.SkillCards.getById(d.card_id);
+      const x = (rx + d.rect[0] * rw) * 1000;
+      const y = (ry + d.rect[1] * rh) * 1000;
+      const w = d.rect[2] * rw * 1000;
+      const h = d.rect[3] * rh * 1000;
+      svg += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="rgba(16,185,129,0.18)" stroke="#10b981" stroke-width="4"/>` +
+        `<rect x="${x}" y="${Math.max(0, y - 26)}" width="${Math.max(w, 120)}" height="24" fill="rgba(15,23,42,0.82)" rx="4"/>` +
+        `<text x="${x + 6}" y="${Math.max(18, y - 8)}" fill="#fff" font-size="16" font-weight="700">${esc(c ? c.name : d.card_id)} ${Math.round(d.score * 100)}%</text>`;
+    }
+    document.getElementById("watchPreviewSvg").innerHTML = svg;
+    showToast(`認識テスト完了：${(data.detected || []).length} 枚検出しました．`, "ok");
+  } catch (e) {
+    showToast(e.message, "error");
+  }
+}
+
+async function toggleWatcher() {
+  const btn = document.getElementById("btnWatchToggle");
+  if (WATCHER_POLL) {
+    await fetch("/api/watcher/stop", { method: "POST" });
+    clearInterval(WATCHER_POLL);
+    WATCHER_POLL = null;
+    btn.textContent = "👁 観戦監視を開始";
+    btn.className = "bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 rounded-lg";
+    await pollWatcherStatus();
+    return;
+  }
+  const payload = watcherPayload();
+  if (!payload.card_ids.length) { showToast("編成にカードを入れてから開始してください．", "error"); return; }
+  try {
+    const res = await fetch("/api/watcher/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "監視開始に失敗しました");
+    btn.textContent = "⏹ 観戦監視を停止";
+    btn.className = "bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-1.5 rounded-lg";
+    renderWatcherStatus(data);
+    WATCHER_POLL = setInterval(pollWatcherStatus, 1000);
+    showToast("実機観戦監視を開始しました．リハーサルをスキップ OFF で回してください．", "ok");
+  } catch (e) {
+    showToast(e.message, "error");
+  }
+}
+
+async function pollWatcherStatus() {
+  try {
+    const data = await (await fetch("/api/watcher/status")).json();
+    renderWatcherStatus(data);
+  } catch {}
+}
+
+function renderWatcherStatus(data) {
+  const badge = document.getElementById("watchStatusBadge");
+  badge.textContent = data.message || (data.running ? "監視中" : "待機中");
+  badge.className = "px-2.5 py-1 rounded-full border font-semibold " +
+    (data.running ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-slate-100 text-slate-700 border-slate-300");
+  WATCHER_EVENTS = Array.isArray(data.events) ? data.events : [];
+  renderWatchEventsTable();
+}
+
+async function clearWatcherEvents() {
+  await fetch("/api/watcher/clear", { method: "POST" });
+  WATCHER_EVENTS = [];
+  MANUAL_EVENTS = [];
+  document.getElementById("trainResultBanner").classList.add("hidden");
+  renderWatchEventsTable();
+}
+
+function renderManualCardSelects() {
+  if (!GK) return;
+  const ids = deckCardIds();
+  const opts = ids.map(id => {
+    const c = GK.data.SkillCards.getById(id);
+    return `<option value="${id}">${esc(c ? c.name : id)}</option>`;
+  }).join("");
+  const emptyOpt = `<option value="">-- 選択 --</option>`;
+  ["manOther1", "manOther2", "manChosen"].forEach((elId, idx) => {
+    const sel = document.getElementById(elId);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = (idx === 1 ? `<option value="">(なし)</option>` : emptyOpt) + opts;
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  });
+}
+
+function addManualPlayEvent() {
+  const o1 = Number(document.getElementById("manOther1").value);
+  const o2 = Number(document.getElementById("manOther2").value);
+  const ch = Number(document.getElementById("manChosen").value);
+  if (!o1 || !ch || (o1 === ch && (!o2 || o2 === ch))) {
+    showToast("「切らなかった札」と「実機が切った札」に別のカードを選んでください．", "error");
+    return;
+  }
+  const hand = [ch, o1, ...(o2 && o2 !== ch && o2 !== o1 ? [o2] : [])];
+  const now = new Date().toTimeString().slice(0, 8);
+  MANUAL_EVENTS.push({ id: `m_${Date.now()}`, time: now, hand, chosen: ch, confidence: 1.0, manual: true });
+  renderWatchEventsTable();
+  showToast("札切りログを手動追加しました．", "ok");
+}
+
+function deletePlayEvent(key) {
+  MANUAL_EVENTS = MANUAL_EVENTS.filter(e => String(e.id) !== String(key));
+  WATCHER_EVENTS = WATCHER_EVENTS.filter(e => String(e.id) !== String(key));
+  renderWatchEventsTable();
+}
+
+function allPlayEvents() {
+  return [...WATCHER_EVENTS, ...MANUAL_EVENTS];
+}
+
+function renderWatchEventsTable() {
+  const all = allPlayEvents();
+  document.getElementById("watchLogCount").textContent = `記録された札切りログ：${all.length} 件（自動 ${WATCHER_EVENTS.length} / 手動 ${MANUAL_EVENTS.length}）`;
+  const tbody = document.querySelector("#watchEventsTable tbody");
+  if (!all.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-slate-400 py-6">観戦監視または手動記録で札切りログを集めると，ここに一覧表示されます．</td></tr>`;
+    return;
+  }
+  const cname = (id) => GK?.data.SkillCards.getById(id)?.name || `#${id}`;
+  tbody.innerHTML = [...all].reverse().map(ev => `
+    <tr>
+      <td class="num text-slate-500">${esc(ev.time)}${ev.manual ? " ✎" : ""}</td>
+      <td class="text-left">${ev.hand.map(id => `<span class="inline-block px-1.5 py-0.5 mr-1 rounded ${id === ev.chosen ? "bg-pink-100 text-pink-800 font-bold" : "bg-slate-100 text-slate-600"}">${esc(cname(id))}</span>`).join("")}</td>
+      <td class="text-left font-bold text-pink-700">${esc(cname(ev.chosen))}</td>
+      <td class="text-right num">${Math.round((ev.confidence || 0) * 100)}%</td>
+      <td class="text-center"><button onclick="deletePlayEvent('${ev.id}')" class="text-slate-400 hover:text-red-500">×</button></td>
+    </tr>
+  `).join("");
+}
+
+// ペアワイズ・ランキング学習（Bradley-Terry 対数線形モデル）でカード優先度を自動更新
+function trainFromPlayEvents() {
+  const events = allPlayEvents();
+  if (!events.length) {
+    showToast("学習する札切りログがありません．観戦監視または手動記録でログを集めてください．", "error");
+    return;
+  }
+  const pairs = [];
+  const cards = new Set();
+  for (const ev of events) {
+    for (const other of ev.hand) {
+      if (other !== ev.chosen) {
+        pairs.push([ev.chosen, other, Math.max(0.4, ev.confidence || 1.0)]);
+        cards.add(ev.chosen);
+        cards.add(other);
+      }
+    }
+  }
+  if (!pairs.length) {
+    showToast("比較可能な手札ペア（2 種類以上）がありません．", "error");
+    return;
+  }
+
+  // 初期パラメータ θ_c = ln(priority / 100)
+  const theta = {};
+  for (const c of cards) {
+    const pct = Number(AI_PROFILE.cardPriority[c] ?? 100);
+    theta[c] = Math.log(Math.max(0.2, pct / 100));
+  }
+  const evalAcc = (th) => {
+    let ok = 0;
+    for (const [w, l] of pairs) if ((th[w] ?? 0) > (th[l] ?? 0)) ok++;
+    return (ok / pairs.length) * 100;
+  };
+  const beforeAcc = evalAcc(theta);
+
+  // L2 正則化付き勾配降下法（60 エポック）
+  const lr = 0.14;
+  const reg = 0.04;
+  for (let ep = 0; ep < 60; ep++) {
+    const grad = {};
+    for (const c of cards) grad[c] = -reg * theta[c];
+    for (const [w, l, weight] of pairs) {
+      const p = 1 / (1 + Math.exp(-(theta[w] - theta[l])));
+      const err = (1 - p) * weight;
+      grad[w] += err;
+      grad[l] -= err;
+    }
+    const step = lr / Math.sqrt(1 + ep * 0.08);
+    for (const c of cards) {
+      theta[c] = Math.max(-0.92, Math.min(0.85, theta[c] + step * (grad[c] / Math.max(1, pairs.length / 4))));
+    }
+  }
+  // 中心化（全体の平均を 0 にして相対倍率を綺麗に保つ）
+  const meanTh = [...cards].reduce((a, c) => a + theta[c], 0) / cards.length;
+  const changes = [];
+  for (const c of cards) {
+    const oldPct = Math.round(Number(AI_PROFILE.cardPriority[c] ?? 100));
+    const newPct = Math.max(40, Math.min(220, Math.round(Math.exp(theta[c] - meanTh) * 100 / 5) * 5));
+    if (newPct === 100) delete AI_PROFILE.cardPriority[c];
+    else AI_PROFILE.cardPriority[c] = newPct;
+    if (newPct !== oldPct) {
+      const name = GK.data.SkillCards.getById(c)?.name || `#${c}`;
+      changes.push({ name, oldPct, newPct, diff: newPct - oldPct });
+    }
+  }
+  const afterAcc = evalAcc(theta);
+  AI_PROFILE.name = AI_PROFILE.name === "標準 AI" ? "実機学習 AI" : AI_PROFILE.name;
+  renderAiCardSliders();
+  updateAiActiveBadge();
+
+  changes.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  const summary = changes.slice(0, 6).map(x => `${x.name}: ${x.oldPct}%→${x.newPct}%`).join(" ／ ");
+  const banner = document.getElementById("trainResultBanner");
+  banner.classList.remove("hidden");
+  banner.innerHTML =
+    `🎓 <b>学習完了</b>（${pairs.length} ペアから更新）：ペア一致率 <b>${beforeAcc.toFixed(1)}% → ${afterAcc.toFixed(1)}%</b>` +
+    (summary ? `<div class="mt-1 text-[11px] text-emerald-800">主な更新：${esc(summary)}</div>` : "");
+  showToast("札切りログからカード優先度を学習・適用しました．", "ok");
+}
+
+// ================= イベント初期化 =================
+function updateStageCatButtons() {
+  document.querySelectorAll("#stageCatTabs button").forEach(b => {
+    b.setAttribute("aria-selected", b.dataset.cat === STAGE_CAT ? "true" : "false");
+  });
+}
+
+window.addEventListener("DOMContentLoaded", async () => {
+  renderSavedDropdown();
+  populateWorkerOptions();
+  document.getElementById("workerCount").addEventListener("change", async e => {
+    localStorage.setItem("gkWorkerCount", e.target.value);
+    if (GK) await initWorkerPool();
+  });
+  const autoChk = document.getElementById("autoCheckData");
+  autoChk.checked = localStorage.getItem("gkAutoCheck") !== "0";
+  autoChk.addEventListener("change", () => localStorage.setItem("gkAutoCheck", autoChk.checked ? "1" : "0"));
+
+  document.querySelectorAll("#stageCatTabs button").forEach(b => {
+    b.addEventListener("click", () => {
+      STAGE_CAT = b.dataset.cat;
+      updateStageCatButtons();
+      renderStageList(true);
+    });
+  });
+  document.getElementById("stageSearch").addEventListener("input", () => renderStageList(true));
+  document.getElementById("stageSelect").addEventListener("change", e => {
+    LOADOUT.stageId = Number(e.target.value) || e.target.value;
+    const st = currentStageObj();
+    if (!LOADOUT.enterPercents && st.criteria) {
+      LOADOUT.params = GK.loadout.getDefaultParams(st);
+    }
+    pruneLoadoutForStage(false);
+    populatePIdols();
+    renderAll();
+  });
+  ["csVoT", "csDaT", "csViT", "csVoC", "csDaC", "csViC"].forEach(id =>
+    document.getElementById(id).addEventListener("input", renderStageInfo)
+  );
+  ["paramVo", "paramDa", "paramVi", "paramStamina", "supportBonus", "enterPercents"].forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener("input", readParamInputs);
+    el.addEventListener("change", readParamInputs);
+  });
+  document.getElementById("saveNameInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") confirmSaveLoadout();
+    else if (e.key === "Escape") closeSaveModal();
+  });
+  document.getElementById("targetScoreInput").addEventListener("input", updateTargetRate);
+
+  document.querySelectorAll("[data-rtab]").forEach(b => {
+    b.addEventListener("click", () => {
+      const t = b.dataset.rtab;
+      document.querySelectorAll("[data-rtab]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
+      ["dist", "compare", "explore", "stats", "ai"].forEach(k => document.getElementById(`rtab-${k}`).classList.toggle("hidden", k !== t));
+      if (t === "compare") renderRehearsalCompare();
+      if (t === "ai") { updateCalTargetSummary(); renderAiCardSliders(); renderManualCardSelects(); }
+    });
+  });
+  for (const k of WEIGHT_KEYS) {
+    document.getElementById(`wSlider_${k}`).addEventListener("input", e => {
+      const v = Number(e.target.value);
+      AI_PROFILE.weights[k] = v;
+      document.getElementById(`wVal_${k}`).textContent = v.toFixed(2);
+      updateAiActiveBadge();
+    });
+  }
+  document.getElementById("aiProfileSelect").addEventListener("change", e => {
+    if (e.target.value === "") {
+      resetAiProfile();
+      return;
+    }
+    const p = AI_PROFILES[Number(e.target.value)];
+    if (!p) return;
+    AI_PROFILE = structuredClone(p);
+    syncAiWeightSliders();
+    renderAiCardSliders();
+    showToast(`AI プロファイル「${p.name}」を適用しました．`, "ok");
+  });
+  document.getElementById("aiSaveNameInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") confirmSaveAiProfile();
+    else if (e.key === "Escape") closeAiSaveModal();
+  });
+  document.querySelectorAll("#logRunBtns button").forEach(b => {
+    b.addEventListener("click", () => {
+      LOG_KIND = b.dataset.log;
+      document.querySelectorAll("#logRunBtns button").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
+      renderRunLog();
+    });
+  });
+  document.getElementById("pIdolSelect").addEventListener("change", e => {
+    SELECTED_IDOL_ID = e.target.value ? Number(e.target.value) : null;
+    pruneLoadoutForStage(false);
+    renderAll();
+  });
+  ["pickerSearch", "pickerPlan", "pickerSource", "pickerRarity", "pickerUpgraded"].forEach(id =>
+    document.getElementById(id).addEventListener("input", renderPickerGrid)
+  );
+  document.getElementById("expSlot").addEventListener("change", updateExploreCustUi);
+  document.getElementById("cmpSource").addEventListener("change", async () => { await reloadRehearsalCompare(); updateCalTargetSummary(); });
+  document.getElementById("cmpStage").addEventListener("change", () => { renderRehearsalCompare(); updateCalTargetSummary(); });
+  document.getElementById("cmpSlot").addEventListener("change", () => { renderRehearsalCompare(); updateCalTargetSummary(); });
+
+  await initDataAndEngine();
+  await loadRehearsalSources();
+  await loadAiProfiles();
+  updateCalTargetSummary();
+  syncAiWeightSliders();
+
+  if (autoChk.checked) {
+    updateGkData(false, true);
+  }
+});
+</script>
+</body>
+</html>
