@@ -542,3 +542,7 @@ id,name,rarity,upgraded,plan,mode,sourceType,pIdolId,welfare,effects
 630,羽ロボ（黄）,SSR,FALSE,logic,stage,produce,,FALSE,at:startOfStage { goodImpressionTurns+=6; motivation+=6; limit:1 }
 635,羽もじゃ（黄）,SSR,FALSE,logic,stage,produce,,FALSE,at:startOfStage { goodImpressionTurns+=6; motivation+=6; limit:1 }
 695,羽もじゃ（黄）,SSR,FALSE,anomaly,stage,produce,,FALSE,at:startOfStage { target:all { g.score+=12 }; limit:1 }
+9012,夢中にさせる輝き+,SSR,TRUE,logic,stage,pIdol,9011,FALSE,at:startOfStage { motivation+=1; at:cardUsed[baseId(9013)] { doubleCardEffectCards+=1; limit:1 }; limit:1 }
+9014,燃え上がる輝き+,SSR,TRUE,sense,stage,pIdol,9012,FALSE,at:cardUsed { if:goodConditionTurns>=1 & cardHasEffect(goodConditionTurns) { effectCounter+=1; if:effectCounter%2==1 { addCardToTopOfDeck(9019); genki+=1 } } }
+9016,トップスターの輝き+,SSR,TRUE,logic,stage,pIdol,9013,FALSE,at:motivationIncreased { if:isDirectEffect & motivationDelta>=2 { at:goodImpressionTurnsIncreased { if:isDirectEffect { goodImpressionTurns+=1 }; ttl:1 }; fixedStamina+=1; fixedGenki+=3; motivation-=1 } }
+9018,踏み出した輝き+,SSR,TRUE,anomaly,stage,pIdol,9014,FALSE,"at:afterStartOfStage { setStance(preservation); at:fullPowerChargeIncreased { if:isDirectEffect { fullPowerCharge+=5 }; ttl:1 }; genki+=10; setScoreDebuff(1,2); at:endOfTurn { lockStanceTurns+=1; holdSelectedUpto[deck | discarded](2); at:beforeStartOfTurn { lockStanceTurns-=1; limit:1 }; limit:1 }; limit:1 }"

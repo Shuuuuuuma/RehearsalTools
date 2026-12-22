@@ -24,8 +24,8 @@ use windows::Win32::Networking::WinHttp::{
 use crate::paths;
 
 /// 同梱 CSV を取得した時点のコミット SHA（unoeins / ris）．
-pub const BUNDLED_COMMIT_UNOEINS: &str = "07a080b7c07dc6f5c3292eebdac9bf42f1a91cdd";
-pub const BUNDLED_COMMIT_RIS: &str = "be37b035f5e59be5b47a183bbebc55684c3367af";
+pub const BUNDLED_COMMIT_UNOEINS: &str = "4201f5c2d2f2f2a472a1212230b666eeded0ff5f";
+pub const BUNDLED_COMMIT_RIS: &str = "d7c32fbf87db3d2e75ad5457c57cbd549c31c2a2";
 const APP_REPO: &str = "Shuuuuuuma/RehearsalTools";
 /// 画像フォールバック用のリポジトリ一覧
 const DATA_REPOS: &[&str] = &["unoeins/gakumas-tools", "gakumas-tools/gakumas-tools"];
@@ -117,6 +117,7 @@ fn bundled_csv_ris_override(name: &str) -> Option<String> {
     {
         let s = match name {
             "descriptions.csv" => include_str!("../../static/gkdata_ris/descriptions.csv"),
+            "p_idols.csv" => include_str!("../../static/gkdata_ris/p_idols.csv"),
             "p_items.csv" => include_str!("../../static/gkdata_ris/p_items.csv"),
             "produce_exams.csv" => include_str!("../../static/gkdata_ris/produce_exams.csv"),
             "skill_cards.csv" => include_str!("../../static/gkdata_ris/skill_cards.csv"),
@@ -136,6 +137,7 @@ fn bundled_csv_simpatch_override(name: &str) -> Option<String> {
     #[cfg(not(debug_assertions))]
     {
         let s = match name {
+            "p_idols.csv" => include_str!("../../static/gkdata_simpatch/p_idols.csv"),
             "p_items.csv" => include_str!("../../static/gkdata_simpatch/p_items.csv"),
             "skill_cards.csv" => include_str!("../../static/gkdata_simpatch/skill_cards.csv"),
             "stages.csv" => include_str!("../../static/gkdata_simpatch/stages.csv"),
@@ -455,7 +457,7 @@ fn fetch_simpatch_overrides(base_csvs: &HashMap<String, String>) -> Result<(Hash
     let mut sig_parts: Vec<String> = Vec::new();
 
     for chunk_path in chunks {
-        if overrides.len() >= 3 {
+        if overrides.len() >= 4 {
             break;
         }
         let Ok((200, bytes)) = https_get("gakumas-sim-patch.pages.dev", &chunk_path, None) else {
@@ -471,6 +473,21 @@ fn fetch_simpatch_overrides(base_csvs: &HashMap<String, String>) -> Result<(Hash
                         if let Some(hdr) = base_csvs.get("stages.csv").and_then(|s| s.lines().next()) {
                             overrides.insert("stages.csv".into(), json_rows_to_csv(hdr, &rows));
                             sig_parts.push(chunk_path.clone());
+                        }
+                    }
+                }
+            }
+        }
+        // p_idols.csv
+        if !overrides.contains_key("p_idols.csv") && js.contains(r#""recommendedEffect""#) {
+            if let Some(m) = js.find(r#"[{"id":1,"idolId":"#) {
+                if let Some(arr_s) = extract_json_array_at(&js, m) {
+                    if let Ok(rows) = serde_json::from_str::<Vec<Value>>(arr_s) {
+                        if rows.len() > 100 && rows[0].get("recommendedEffect").is_some() {
+                            if let Some(hdr) = base_csvs.get("p_idols.csv").and_then(|s| s.lines().next()) {
+                                overrides.insert("p_idols.csv".into(), json_rows_to_csv(hdr, &rows));
+                                sig_parts.push(chunk_path.clone());
+                            }
                         }
                     }
                 }
