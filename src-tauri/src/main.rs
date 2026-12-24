@@ -9,6 +9,7 @@
 mod api;
 #[cfg(test)]
 mod checks;
+mod collector;
 mod config;
 mod dashboard;
 mod detector;
@@ -126,10 +127,10 @@ fn main() {
     let config = Arc::new(config::ConfigStore::new());
     let storage = Arc::new(storage::ScoreStorage::open().expect("スコア DB を開けません"));
 
-    // 自動周回の OCR 結果を集計ダッシュボード用 DB にも登録（要確認の結果は除く）
-    let on_result: runner::OnResult = {
+    // 自動周回および観戦収集の OCR 結果を集計ダッシュボード用 DB にも登録（要確認の結果は除く）
+    let on_result_shared: Arc<runner::OnResult> = {
         let storage = storage.clone();
-        Box::new(move |sid, it, res| {
+        Arc::new(Box::new(move |sid, it, res| {
             if res["status"] == "flagged" {
                 return;
             }
@@ -142,9 +143,14 @@ fn main() {
             if let Err(e) = storage.add_trial_scores(&format!("{sid}-{it:04}"), &stages) {
                 eprintln!("[auto] DB 登録エラー: {e}");
             }
-        })
+        }))
     };
-    let runner = runner::AutomationRunner::new(config.clone(), on_result);
+    let on_result_runner: runner::OnResult = {
+        let cb = on_result_shared.clone();
+        Box::new(move |sid, it, res| cb(sid, it, res))
+    };
+    let runner = runner::AutomationRunner::new(config.clone(), on_result_runner);
+    let collector = collector::DataCollector::new(config.clone(), Some(on_result_shared));
     let scanner = {
         let config = config.clone();
         dashboard::AutoResultScanner::new(storage.clone(), Box::new(move || config::s(&config.get()["capture_method"]).to_string()))
@@ -155,6 +161,7 @@ fn main() {
     let registered = Arc::new(Mutex::new(Vec::new()));
     {
         let (r1, r2, r3) = (runner.clone(), runner.clone(), runner.clone());
+        let c_abort = collector.clone();
         let actions: Vec<(char, hotkeys::Action)> = vec![
             ('A', Arc::new(move || {
                 if !r1.running() {
@@ -163,7 +170,10 @@ fn main() {
                     }
                 }
             })),
-            ('Q', Arc::new(move || r2.abort())),
+            ('Q', Arc::new(move || {
+                r2.abort();
+                c_abort.abort();
+            })),
             ('S', Arc::new(move || {
                 if let Err(e) = r3.screenshot() {
                     r3.logline(&format!("スクリーンショット失敗: {e}"));
@@ -173,7 +183,7 @@ fn main() {
         hotkeys::start(actions, registered.clone());
     }
 
-    let app = Arc::new(api::App::new(config, runner, storage, scanner, watcher, registered));
+    let app = Arc::new(api::App::new(config, runner, collector, storage, scanner, watcher, registered));
     let proto_app = app.clone();
 
     tauri::Builder::default()
@@ -199,7 +209,7 @@ fn main() {
         .setup(move |handle| {
             let url = WebviewUrl::CustomProtocol("app://localhost/automation".parse().unwrap());
             let w = WebviewWindowBuilder::new(handle, "main", url)
-                .title("学マス リハーサル自動周回＆スコア集計ツール")
+                .title("学マス リハーサル実機データ＆スコア集計ツール")
                 .inner_size(1360.0, 780.0)
                 // CSV のドラッグ＆ドロップを画面側（HTML）で受け取る
                 .disable_drag_drop_handler()

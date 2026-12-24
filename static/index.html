@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>学マス リハーサル結果自動集計＆分析ダッシュボード</title>
+  <title>学マス リハーサル実機データ集計＆分析ダッシュボード</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
@@ -45,10 +45,10 @@
         <h1 class="text-lg font-bold text-slate-800 flex items-center gap-2">
           <span>🌸</span> 学マス リハーサル結果スコア分析ダッシュボード
         </h1>
-        <p class="text-xs text-slate-500">PC版学マス（ウィンドウ: gakumas）からスコアを自動取得し，ステージ別・キャラ別に統計分析を行います．</p>
+        <p class="text-xs text-slate-500">PC版学マス（ウィンドウ: gakumas）から実機スコアを取得し，ステージ別・キャラ別に統計分析を行います．</p>
         <div class="flex flex-wrap items-center gap-3 mt-0.5">
           <button type="button" id="appUpdateBadge" class="hidden text-[11px] px-2 py-0.5 rounded-full border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold whitespace-nowrap transition-colors"></button>
-          <a href="/automation" class="text-xs font-bold text-pink-700 hover:underline">🤖 リハーサル自動周回ページへ →</a>
+          <a href="/automation" class="text-xs font-bold text-pink-700 hover:underline">📱 リハーサル実機データページへ →</a>
           <a href="/simulator" class="text-xs font-bold text-indigo-700 hover:underline">🧮 コンテストシミュレーターへ →</a>
           <button onclick="fetch('/api/window/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:'/simulator'})})" class="text-[11px] border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-md font-semibold" title="シミュレーターを別ウィンドウで横に並べて開きます">🪟 シミュを別窓で並べる</button>
         </div>
@@ -78,10 +78,10 @@
           <span>💾</span> CSV保存
         </button>
 
-        <!-- 自動検知スキャナーボタン（新機能！） -->
+        <!-- 実機データ監視スキャナーボタン -->
         <button id="btnAutoScan" onclick="toggleAutoScan()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg transition-colors flex items-center gap-1.5 shadow-sm">
           <span id="scanIndicator" class="inline-block w-2 h-2 rounded-full bg-white"></span>
-          <span id="scanText">🤖 自動検知スキャン: OFF</span>
+          <span id="scanText">📡 実機データ監視: OFF</span>
         </button>
 
         <!-- サンプル取り込み -->
@@ -91,21 +91,21 @@
       </div>
     </div>
 
-    <!-- 自動監視ステータスインフォバー -->
+    <!-- 実機データ監視ステータスインフォバー -->
     <div id="autoScanBanner" class="hidden bg-emerald-50 border border-emerald-300 text-emerald-800 px-3.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-        <span class="font-bold">【自動検知スキャン実行中】</span>
-        <span id="autoScanMessage">ゲーム画面を監視中... リハーサル結果の数字が切り替わると自動でスキャン・記録されます．</span>
+        <span class="font-bold">【実機データ監視中】</span>
+        <span id="autoScanMessage">ゲーム画面を監視中... リハーサル結果の数字が切り替わると実機データとして記録されます．</span>
       </div>
-      <span class="text-xs font-semibold text-emerald-700">自動検知累計: <strong id="autoScanCount" class="text-emerald-900 text-sm">0</strong> 回</span>
+      <span class="text-xs font-semibold text-emerald-700">実機データ記録数: <strong id="autoScanCount" class="text-emerald-900 text-sm">0</strong> 回</span>
     </div>
 
     <!-- 重要な注意ガイドバー -->
     <div class="bg-amber-50 border border-amber-200 text-amber-800 px-3.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <span class="text-sm">💡</span>
-        <span><strong>【ヒント】</strong> 「自動検知スキャン」をONにすると，リハーサルを周回するだけで<strong>結果画面の切り替わりを検知して自動でグラフが更新</strong>されます．</span>
+        <span><strong>【ヒント】</strong> 「実機データ監視」をONにすると，リハーサル結果画面の切り替わりを検知して<strong>実機データのグラフがリアルタイム更新</strong>されます．</span>
       </div>
       <button onclick="togglePreviewModal()" class="text-amber-900 underline font-medium hover:text-amber-700 whitespace-nowrap">
         📷 直近キャプチャ画像を確認
@@ -170,7 +170,7 @@
 
     <!-- 下部：キャプチャログ＆管理 -->
     <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between text-xs text-slate-500">
-      <div id="statusMessage" class="font-medium text-slate-700">準備完了．学マス画面を表示してキャプチャまたは自動検知スキャンを開始してください．</div>
+      <div id="statusMessage" class="font-medium text-slate-700">準備完了．学マス画面を表示してキャプチャまたは実機データ監視を開始してください．</div>
       <div class="flex items-center gap-3">
         <button onclick="resetData()" class="text-red-500 hover:text-red-700 underline font-medium">全試行データ消去</button>
         <button onclick="toggleRawLog()" class="text-blue-500 hover:underline">RAWログ表示</button>
@@ -313,7 +313,7 @@
       reader.readAsDataURL(blob);
     }
 
-    // 自動切り替え検知スキャン トグル
+    // 実機データ監視スキャン トグル
     async function toggleAutoScan() {
       if (isAutoScanRunning) {
         // 停止
@@ -324,9 +324,9 @@
 
         document.getElementById("btnAutoScan").className = "bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg transition-colors flex items-center gap-1.5 shadow-sm";
         document.getElementById("scanIndicator").className = "inline-block w-2 h-2 rounded-full bg-white";
-        document.getElementById("scanText").textContent = "🤖 自動検知スキャン: OFF";
+        document.getElementById("scanText").textContent = "📡 実機データ監視: OFF";
         document.getElementById("autoScanBanner").classList.add("hidden");
-        document.getElementById("statusMessage").textContent = "自動検知スキャンを停止しました．";
+        document.getElementById("statusMessage").textContent = "実機データ監視を停止しました．";
       } else {
         // 開始
         const res = await fetch("/api/auto_scan/start", { method: "POST" });
@@ -335,7 +335,7 @@
 
         document.getElementById("btnAutoScan").className = "bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3.5 py-2 rounded-lg transition-colors flex items-center gap-1.5 shadow-sm";
         document.getElementById("scanIndicator").className = "inline-block w-2 h-2 rounded-full bg-white animate-ping";
-        document.getElementById("scanText").textContent = "⏹️ 自動検知スキャン: 監視中";
+        document.getElementById("scanText").textContent = "⏹️ 実機データ監視: 監視中";
         document.getElementById("autoScanBanner").classList.remove("hidden");
 
         // 定期ステータスポーリング（1.5秒毎）
@@ -744,7 +744,7 @@
       try {
         const res = await (await fetch(`/api/rehearsal_rows?source=${encodeURIComponent(src)}`)).json();
         RH.rows = res.rows; RH.names = res.idol_names || {};
-        RH.sourceLabel = src === "db" ? "キャプチャ・自動周回で登録された全スコア" : `セッションフォルダ sessions/${src.slice(8)}`;
+        RH.sourceLabel = src === "db" ? "キャプチャ・実機データ計測で登録された全スコア" : `セッションフォルダ sessions/${src.slice(8)}`;
       } catch (e) { RH.rows = []; }
       if (RH.selected != null && !RH.rows.length) RH.selected = null;
       rhRender();

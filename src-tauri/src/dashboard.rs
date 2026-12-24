@@ -198,7 +198,7 @@ impl AutoResultScanner {
                 *sig = Some(flat.clone());
                 *self.last_event.lock().unwrap() = Some(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64());
                 self.detected.fetch_add(1, Ordering::SeqCst);
-                self.say(format!("🎉 新しいリハーサル結果を自動検知して記録しました！（検出数: {}件）", flat.len()));
+                self.say(format!("🎉 新しい実機データを検知して記録しました！（検出数: {}件）", flat.len()));
             } else {
                 self.say("同一の結果画面が表示されています（次のリハーサル待機中）");
             }

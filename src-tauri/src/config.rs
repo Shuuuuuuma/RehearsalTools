@@ -47,7 +47,11 @@ pub fn default_config() -> Value {
                 "cancel_region": [0.15, 0.89, 0.28, 0.03],
                 "reference": "confirm.png"
             },
-            "end": {"click": [0.50, 0.905], "region": [0.40, 0.886, 0.20, 0.038], "reference": "end.png"}
+            "end": {"click": [0.50, 0.905], "region": [0.40, 0.886, 0.20, 0.038], "reference": "end.png"},
+            // 対戦準備画面でスキップせずに観戦を開始するオレンジ色の開始ボタン
+            "match_start": {"click": [0.50, 0.905], "region": [0.38, 0.885, 0.24, 0.040], "reference": "match_start.png"},
+            // 観戦時の各ステージ終了後に次へ進むボタン
+            "stage_next": {"click": [0.50, 0.905], "region": [0.38, 0.885, 0.24, 0.040], "reference": "stage_next.png"}
         },
         // 対戦準備画面右下の「コンテスト準備中...」（白文字）．これが出ている間はスキップを押さずに待つ
         "preparing": {"region": [0.70, 0.912, 0.25, 0.03], "white_min": 0.05},
@@ -79,7 +83,24 @@ pub fn default_config() -> Value {
             "bonus": stage_rows(0.200, 0.024, 0.28, 0.44),
             "icons": icon_grid()
         },
-        "lineup_threshold": 20.0
+        "lineup_threshold": 20.0,
+        "spectate": {
+            "poll_interval_ms": 150,
+            "hand_threshold": 0.60,
+            "play_cooldown_ms": 1000,
+            "stage_idle_click_ms": 4500,
+            "match_timeout_ms": 240000,
+            "save_turn_frames": false,
+            "skip_unwatched_stages": true,
+            "regions": {
+                "hand": [0.05, 0.68, 0.90, 0.28],
+                "remaining_turns": [0.03, 0.05, 0.21, 0.07],
+                "current_score": [0.24, 0.05, 0.52, 0.07],
+                "stamina": [0.04, 0.59, 0.24, 0.055],
+                "genki": [0.04, 0.53, 0.22, 0.055],
+                "buffs": [0.02, 0.13, 0.48, 0.24]
+            }
+        }
     })
 }
 

@@ -78,7 +78,7 @@
         再取得
       </button>
       <span class="text-slate-300">|</span>
-      <a href="/automation" class="font-bold text-pink-700 hover:underline whitespace-nowrap">🤖 自動周回</a>
+      <a href="/automation" class="font-bold text-pink-700 hover:underline whitespace-nowrap">📱 実機データ</a>
       <a href="/" class="font-bold text-sky-700 hover:underline whitespace-nowrap">📊 ダッシュボード</a>
       <button onclick="openSubWindow('/')" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2 py-1 rounded-lg whitespace-nowrap" title="集計ダッシュボード（リハーサル結果）を別ウィンドウで横に並べて開きます">🪟 結果を別窓</button>
     </div>
@@ -245,7 +245,7 @@
         <div id="memoryRows" class="space-y-2"></div>
         <div id="loadoutWarn" class="hidden text-xs bg-amber-50 border border-amber-300 text-amber-800 rounded-lg p-2"></div>
         <details class="text-xs text-slate-600 pt-1 border-t border-slate-100">
-          <summary class="cursor-pointer font-semibold hover:text-slate-800">基本カード（自動追加される 8 枚）</summary>
+          <summary class="cursor-pointer font-semibold hover:text-slate-800">基本カード（初期デッキの 8 枚）</summary>
           <div id="defaultCardsBox" class="mt-1.5 flex flex-wrap gap-1"></div>
         </details>
       </div>
@@ -302,6 +302,7 @@
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="opt">⚡ パラメータ・体力最適化</button>
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="stats">📋 カード統計 ＆ ログ</button>
         <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="ai">🧠 AI キャリブレーション</button>
+        <button class="tab-btn px-3 py-1.5 rounded-lg bg-white border font-semibold" data-rtab="collect">📼 データ収集モード</button>
       </div>
 
       <!-- タブ 1: 分布グラフ -->
@@ -314,7 +315,7 @@
       <section id="rtab-compare" class="hidden card p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
-            <h3 class="text-sm font-bold text-slate-800">⚖ 自動周回・実測リハーサルとの直接比較</h3>
+            <h3 class="text-sm font-bold text-slate-800">⚖ 実機データとの直接比較</h3>
             <p class="text-[11px] text-slate-500">このツールで集めたリハーサル実測データと，現在のシミュレーション結果を並べてズレを検証できます．</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
@@ -681,11 +682,11 @@
           </details>
         </div>
 
-        <!-- ② 実測スコア分布からの自動キャリブレーション -->
+        <!-- ② 実機データ分布からのキャリブレーション -->
         <div class="card p-4 space-y-2.5 text-xs">
           <div>
-            <h3 class="text-sm font-bold text-slate-800">📐 方法 1：リハーサル実測スコアから AI 重みを自動調整</h3>
-            <p class="text-[11px] text-slate-500">自動周回（全スキップ）で集めた実測の平均・中央値・四分位に最も近づく 5 重みを並列探索します．</p>
+            <h3 class="text-sm font-bold text-slate-800">📐 方法 1：実機データから AI 重みを最適化</h3>
+            <p class="text-[11px] text-slate-500">実機データ（全スキップ）の平均・中央値・四分位に最も近づく 5 重みを並列探索します．</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
             <span class="text-slate-600 font-semibold">教師データ:</span>
@@ -699,7 +700,7 @@
               </select>
             </label>
             <button id="btnCalScore" onclick="runScoreCalibration()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-1.5 rounded-lg">
-              🤖 スコア分布から自動調整
+              🎯 スコア分布から重みを最適化
             </button>
           </div>
           <div id="calScoreStatus" class="hidden text-xs bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-lg px-3 py-2"></div>
@@ -710,7 +711,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold text-slate-800">👁 方法 2：実機リハーサル観戦監視 → 札切り学習</h3>
-              <p class="text-[11px] text-slate-500">リハーサルをスキップ OFF で回しながら，編成内カード（最大約 20 枚）の手札認識で実機の札切りを自動記録・学習します．</p>
+              <p class="text-[11px] text-slate-500">リハーサルをスキップ OFF で回しながら，編成内カード（最大約 20 枚）の手札認識で実機の札切りを記録・学習します．</p>
             </div>
             <span id="watchStatusBadge" class="px-2.5 py-1 rounded-full border font-semibold bg-slate-100 text-slate-700">待機中</span>
           </div>
@@ -762,6 +763,141 @@
             <table class="sheet w-full text-xs" id="watchEventsTable">
               <thead><tr><th class="w-16">時刻</th><th class="text-left">手札</th><th class="text-left">実機が切った札</th><th class="w-16 text-right">信頼度</th><th class="w-10"></th></tr></thead>
               <tbody><tr><td colspan="5" class="text-center text-slate-400 py-6">観戦監視または手動記録で札切りログを集めると，ここに一覧表示されます．</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- タブ 6: データ収集モード（自前シミュレータ構築向け） -->
+      <section id="rtab-collect" class="hidden space-y-3">
+
+        <!-- ① 実機リハーサル観戦コレクター連携 -->
+        <div class="card p-4 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">📱 実機リハーサル観戦コレクター連携</h3>
+              <p class="text-[11px] text-slate-500">現在の編成・保存済み編成は自動的に実機観戦コレクターおよびヘッドレス CLI（<code>data/collector_loadouts.json</code>）へ同期されます．</p>
+            </div>
+            <span id="simRealColBadge" class="px-2.5 py-1 rounded-full border font-semibold bg-slate-100 text-slate-700">実機収集: 待機中</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <span class="font-semibold text-slate-700">現在の編成を実機観戦枠にセット:</span>
+            <button type="button" onclick="bindCurrentLoadoutToStage(1)" class="border border-pink-300 bg-pink-50 hover:bg-pink-100 text-pink-900 font-semibold px-2.5 py-1 rounded-lg">ステージ 1 に紐付け</button>
+            <button type="button" onclick="bindCurrentLoadoutToStage(2)" class="border border-pink-300 bg-pink-50 hover:bg-pink-100 text-pink-900 font-semibold px-2.5 py-1 rounded-lg">ステージ 2 に紐付け</button>
+            <button type="button" onclick="bindCurrentLoadoutToStage(3)" class="border border-pink-300 bg-pink-50 hover:bg-pink-100 text-pink-900 font-semibold px-2.5 py-1 rounded-lg">ステージ 3 に紐付け</button>
+            <span class="flex-1"></span>
+            <button type="button" onclick="exportSavedLoadoutsJson()" class="border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg" title="CLI で読み込める編成リスト JSON を書き出します">💾 編成JSON書出</button>
+            <button type="button" onclick="openSubWindow('/automation')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 py-1 rounded-lg">🪟 実機観戦コレクターを別窓で開く</button>
+          </div>
+        </div>
+
+        <!-- ② 固定編成／保存済み編成リストのシード連続 1 ターントレース収集 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">🔁 シード連続 1 ターントレース大量収集（WebWorker 並列 → JSONL ストリーム保存）</h3>
+              <p class="text-[11px] text-slate-500">固定編成または保存済み編成リストでシードを 1 ずつ進めながらひたすら試行し，1 ターンごとの手札・候補評価値・選択札・バフ/体力/元気・獲得スコア・シードをディスク（<code>traces.jsonl</code>）へ直接追記します．</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <label class="block">
+              <span class="text-slate-600 font-semibold">対象編成</span>
+              <select id="simColTarget" class="mt-0.5 block w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                <option value="current">現在の固定編成のみ</option>
+                <option value="all_saved">保存済み編成すべて（ローテーション）</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="text-slate-600 font-semibold">試行ラン数（0＝中断まで無限収集）</span>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <input id="simColRuns" type="number" min="0" step="500" value="0" class="w-28 border border-slate-300 rounded-lg px-2 py-1.5 text-right font-bold num bg-white">
+                <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] text-pink-700 font-bold">
+                  <input id="simColInfinite" type="checkbox" checked class="accent-pink-600">連続(∞)
+                </label>
+              </div>
+            </label>
+            <label class="block">
+              <span class="text-slate-600 font-semibold">開始シード</span>
+              <input id="simColSeed" type="number" min="1" step="1" value="1" class="mt-0.5 block w-full border border-slate-300 rounded-lg px-2 py-1.5 text-right font-semibold num bg-white">
+            </label>
+            <label class="block md:col-span-2">
+              <span class="text-slate-600 font-semibold">データセット表示名（新規作成時）</span>
+              <input id="simColName" type="text" placeholder="例: S60固定編成シード連続トレース" class="mt-0.5 block w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+            </label>
+            <label class="block">
+              <span class="text-slate-600 font-semibold">保存先</span>
+              <select id="simColDatasetSel" class="mt-0.5 block w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white"></select>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnSimColStart" type="button" onclick="startSimTraceCollection()" class="bg-pink-600 hover:bg-pink-700 text-white font-bold px-4 py-2 rounded-lg shadow-sm">
+              ▶ シード連続トレース収集を開始
+            </button>
+            <button id="btnSimColStop" type="button" onclick="stopSimTraceCollection()" class="hidden bg-slate-700 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-lg">
+              ■ 収集を停止（現チャンク保存）
+            </button>
+            <span id="simColLiveText" class="text-slate-600 num font-medium"></span>
+          </div>
+
+          <div id="simColStatsBar" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-2 text-center bg-pink-50/60 border border-pink-200 rounded-lg p-2.5">
+            <div><div class="text-[11px] text-slate-500">完了ラン数</div><div id="scMetricRuns" class="font-bold text-sm num">0</div></div>
+            <div><div class="text-[11px] text-slate-500">累計記録ターン</div><div id="scMetricTurns" class="font-bold text-sm num text-pink-700">0</div></div>
+            <div><div class="text-[11px] text-slate-500">現在シード</div><div id="scMetricSeed" class="font-bold text-sm num">1</div></div>
+            <div><div class="text-[11px] text-slate-500">収集速度</div><div id="scMetricSpeed" class="font-bold text-sm num">-</div></div>
+            <div><div class="text-[11px] text-slate-500">データセット</div><div id="scMetricDs" class="font-mono text-[11px] truncate font-semibold">-</div></div>
+          </div>
+        </div>
+
+        <!-- ③ データセット閲覧 ＆ 実機トレースへの候補評価値比較 -->
+        <div class="card p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">🔬 収集トレース閲覧 ＆ 実機 vs シミュ候補評価値 検証</h3>
+              <p class="text-[11px] text-slate-500">実機観戦またはシード連続収集で保存された <code>traces.jsonl</code> を確認できます．実機データセットでは現在の編成・AI プロファイルで候補評価値をシャドウ計算し，乖離ターンを抽出できます．</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <select id="inspectDsSelect" onchange="loadInspectDataset()" class="border border-slate-300 rounded-lg px-2 py-1.5 bg-white max-w-[260px]"></select>
+              <button type="button" onclick="refreshCollectorDatasetsInSim()" class="border border-slate-300 hover:bg-slate-50 px-2.5 py-1.5 rounded-lg">🔄 更新</button>
+              <button type="button" onclick="openSelectedDatasetDir()" class="border border-slate-300 hover:bg-slate-50 px-2.5 py-1.5 rounded-lg">📂 フォルダ</button>
+              <button type="button" onclick="downloadSelectedDataset('traces')" class="border border-pink-300 bg-pink-50 hover:bg-pink-100 text-pink-900 font-semibold px-2.5 py-1.5 rounded-lg">💾 traces.jsonl</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+            <div id="inspectMetaText" class="text-slate-600">データセットを選択してください．</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] text-slate-700">
+                <input id="inspectOnlyMismatch" type="checkbox" onchange="renderInspectTracesTable()" class="accent-rose-600">
+                <span>⚡ シミュ推奨と実機の乖離ターンのみ表示</span>
+              </label>
+              <button id="btnShadowEval" type="button" onclick="runShadowEvalOnInspectTraces()" class="bg-violet-600 hover:bg-violet-700 text-white font-bold px-3 py-1 rounded-lg">
+                🧠 現編成で候補評価値を計算・比較
+              </button>
+            </div>
+          </div>
+
+          <div id="shadowEvalBanner" class="hidden bg-violet-50 border border-violet-200 text-violet-900 rounded-lg px-3 py-2"></div>
+
+          <div class="overflow-x-auto max-h-[420px] overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="sheet w-full text-xs num" id="inspectTracesTable">
+              <thead>
+                <tr>
+                  <th>周#/Seed</th>
+                  <th>T(残)</th>
+                  <th>属性</th>
+                  <th>体力/元気</th>
+                  <th class="text-left">バフ状態</th>
+                  <th class="text-left">手札 ＆ 候補評価値（★シミュ最高評価）</th>
+                  <th class="text-left">選択カード</th>
+                  <th>獲得ΔPt</th>
+                  <th>最終Pt</th>
+                  <th>一致</th>
+                </tr>
+              </thead>
+              <tbody><tr><td colspan="10" class="text-center text-slate-400 py-8">データセットを選択すると直近ターンの詳細トレースが表示されます．</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -907,7 +1043,7 @@
     </div>
     <div id="banGrid" class="p-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
     <div class="p-2.5 border-t bg-slate-50 flex items-center justify-between text-xs">
-      <span class="text-[11px] text-slate-500">クリックで除外 ON / OFF（設定は自動保存されます）</span>
+      <span class="text-[11px] text-slate-500">クリックで除外 ON / OFF（設定は即時保存されます）</span>
       <button type="button" onclick="closeBanModal()" class="bg-pink-600 hover:bg-pink-700 text-white font-bold px-4 py-1.5 rounded-lg">閉じる</button>
     </div>
   </div>
@@ -1153,7 +1289,7 @@ function populateWorkerOptions() {
   const saved = localStorage.getItem("gkWorkerCount") || "auto";
   const presets = [2, 4, 6, 8, 12, 16, 24, 32].filter(n => n <= hw);
   if (!presets.includes(hw)) presets.push(hw);
-  const opts = [`<option value="auto">自動 (${autoN})</option>`].concat(
+  const opts = [`<option value="auto">標準 (${autoN})</option>`].concat(
     presets.map(n => `<option value="${n}">${n}${n === hw ? " (最大)" : n <= 4 ? " (省負荷)" : ""}</option>`)
   );
   sel.innerHTML = opts.join("");
@@ -1292,7 +1428,7 @@ function pruneLoadoutForStage(silent = false) {
     const conds = [];
     if (stage?.plan && stage.plan !== "free") conds.push(PLAN_LABELS[stage.plan] || stage.plan);
     if (SELECTED_IDOL_ID) conds.push(idolNameById(SELECTED_IDOL_ID));
-    el.textContent = `ℹ ${conds.join("・") || "現在条件"} で使えない ${parts.join("・")} を編成から自動除外しました．`;
+    el.textContent = `ℹ ${conds.join("・") || "現在条件"} で使えない ${parts.join("・")} を編成から除外しました．`;
     el.classList.remove("hidden");
   } else if (el) {
     el.classList.add("hidden");
@@ -1450,6 +1586,7 @@ function renderAll() {
   renderAiCardSliders();
   renderManualCardSelects();
   syncOptInputsFromLoadout(!OPT_INPUTS_INIT);
+  scheduleSyncCollectorLoadouts();
 }
 
 function renderPItems() {
@@ -1885,7 +2022,7 @@ async function importFromUrl() {
     const detected = detectProfileFromUrl(raw);
     if (detected && detected !== SIM_PROFILE) {
       await switchSimProfile(detected, { silent: true, keepStage: false });
-      showToast(`URL に合わせて ${SIM_PROFILE_INFO[detected].label} に自動切替しました．`, "ok");
+      showToast(`URL に合わせて ${SIM_PROFILE_INFO[detected].label} に切り替えました．`, "ok");
     }
     const qStr = raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : raw;
     const sp = new URLSearchParams(qStr);
@@ -1933,6 +2070,7 @@ function getSavedList() {
 function setSavedList(list) {
   localStorage.setItem("gkLocalLoadouts", JSON.stringify(list));
   renderSavedDropdown();
+  scheduleSyncCollectorLoadouts();
 }
 function renderSavedDropdown() {
   const list = getSavedList();
@@ -5113,7 +5251,7 @@ async function runScoreCalibration() {
     const best2 = [...r2].sort((a, b) => distributionLoss(a, realSt) - distributionLoss(b, realSt))[0];
 
     AI_PROFILE = {
-      name: "スコア自動調整 AI",
+      name: "実機データ最適化 AI",
       weights: { ...best2.aiProfile.weights },
       cardPriority: baseCardPriority,
     };
@@ -5122,14 +5260,14 @@ async function runScoreCalibration() {
     const beforeDiff = baseRes ? Math.round(baseRes.avg - realSt.avg) : 0;
     const afterDiff = Math.round(best2.avg - realSt.avg);
     statusEl.innerHTML =
-      `✅ <b>自動調整完了！</b> 実測平均 <b>${realSt.avg.toLocaleString()}</b> に対し，平均差が ` +
+      `✅ <b>重み最適化完了！</b> 実機データ平均 <b>${realSt.avg.toLocaleString()}</b> に対し，平均差が ` +
       `<b>${beforeDiff >= 0 ? "+" : ""}${beforeDiff.toLocaleString()}</b> → ` +
       `<b class="text-emerald-700">${afterDiff >= 0 ? "+" : ""}${afterDiff.toLocaleString()}</b> に改善しました．` +
       `（バフ ${AI_PROFILE.weights.buff.toFixed(2)} / スコア ${AI_PROFILE.weights.score.toFixed(2)} / 体力 ${AI_PROFILE.weights.stamina.toFixed(2)} / 手札 ${AI_PROFILE.weights.hand.toFixed(2)} / 使用数 ${AI_PROFILE.weights.cardsUsed.toFixed(2)}）`;
     showToast("実測スコアに最適化した AI 重みを適用しました．", "ok");
   } catch (e) {
     statusEl.textContent = `⚠ エラー: ${e.message}`;
-    showToast("自動調整エラー: " + e.message, "error");
+    showToast("重み最適化エラー: " + e.message, "error");
   } finally {
     btn.disabled = false;
   }
@@ -5283,7 +5421,7 @@ function allPlayEvents() {
 
 function renderWatchEventsTable() {
   const all = allPlayEvents();
-  document.getElementById("watchLogCount").textContent = `記録された札切りログ：${all.length} 件（自動 ${WATCHER_EVENTS.length} / 手動 ${MANUAL_EVENTS.length}）`;
+  document.getElementById("watchLogCount").textContent = `記録された札切りログ：${all.length} 件（実機観戦 ${WATCHER_EVENTS.length} / 手動 ${MANUAL_EVENTS.length}）`;
   const tbody = document.querySelector("#watchEventsTable tbody");
   if (!all.length) {
     tbody.innerHTML = `<tr><td colspan="5" class="text-center text-slate-400 py-6">観戦監視または手動記録で札切りログを集めると，ここに一覧表示されます．</td></tr>`;
@@ -5382,6 +5520,485 @@ function trainFromPlayEvents() {
   showToast("札切りログからカード優先度を学習・適用しました．", "ok");
 }
 
+// ================= データ収集モード（実機連携 ＆ シード連続トレース収集 ＆ 評価値比較） =================
+let SYNC_LO_TIMER = null;
+let SIM_COL_RUNNING = false;
+let SIM_COL_RUN_ID = 0;
+let INSPECT_TRACES = [];
+let INSPECT_META = null;
+let REAL_COL_POLL = null;
+
+function buildCollectorLoadoutEntry(name, lo = LOADOUT, prof = SIM_PROFILE) {
+  if (!GK || !lo) return null;
+  try {
+    const stage = GK.loadout.getStage(lo.stageId, lo.customStage);
+    const cfg = GK.loadout.stageConfigFor(stage, lo);
+    const idolId = cfg.idol?.idolId || SELECTED_IDOL_ID || 1;
+    const plan = cfg.idol?.plan || stage?.plan || "";
+    const cardIds = [...new Set([
+      ...(lo.skillCardIdGroups || []).flat().filter(Boolean),
+      ...(cfg.defaultCardIds || []),
+    ])];
+    return {
+      name: name || `${stage?.name || "カスタム"} (${(lo.params || []).slice(0, 3).join("/")})`,
+      profile: prof,
+      stage_id: lo.stageId,
+      stage_name: stage?.name || "カスタム",
+      idol_id: idolId,
+      idol_name: idolNameById(idolId),
+      plan,
+      card_ids: cardIds,
+      loadout: structuredClone(lo),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function scheduleSyncCollectorLoadouts() {
+  if (!GK) return;
+  clearTimeout(SYNC_LO_TIMER);
+  SYNC_LO_TIMER = setTimeout(syncCollectorLoadoutsNow, 350);
+}
+
+async function syncCollectorLoadoutsNow() {
+  if (!GK) return;
+  const st = currentStageObj();
+  const curEntry = buildCollectorLoadoutEntry(
+    `現在編成: ${st?.name || "カスタム"} (${LOADOUT.params.slice(0, 3).join("/")})`,
+    LOADOUT,
+    SIM_PROFILE
+  );
+  const savedList = getSavedList()
+    .map(item => buildCollectorLoadoutEntry(item.name, item.loadout, item.profile || SIM_PROFILE))
+    .filter(Boolean);
+  renderSimColTargetOptions(savedList);
+  try {
+    await fetch("/api/collector/loadouts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current: curEntry, saved: savedList }),
+    });
+  } catch {}
+}
+
+function renderSimColTargetOptions(savedList = null) {
+  const sel = document.getElementById("simColTarget");
+  if (!sel) return;
+  const list = savedList || getSavedList();
+  const prev = sel.value;
+  sel.innerHTML =
+    `<option value="current">現在の固定編成のみ</option>` +
+    `<option value="all_saved">保存済み編成すべて（${list.length} 件ローテーション）</option>` +
+    list.map((x, idx) => `<option value="saved:${idx}">💾 保存編成: ${esc(x.name)}</option>`).join("");
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+async function bindCurrentLoadoutToStage(stageNum) {
+  readParamInputs();
+  const st = currentStageObj();
+  const entry = buildCollectorLoadoutEntry(
+    `${st?.name || "カスタム"} (${LOADOUT.params.slice(0, 3).join("/")})`,
+    LOADOUT,
+    SIM_PROFILE
+  );
+  if (!entry || !entry.card_ids.length) {
+    showToast("編成にカードを設定してから紐付けてください．", "error");
+    return;
+  }
+  try {
+    const curStore = await (await fetch("/api/collector/loadouts")).json();
+    const bindings = curStore.stage_bindings || {};
+    bindings[String(stageNum)] = entry;
+    await fetch("/api/collector/loadouts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current: entry, stage_bindings: bindings }),
+    });
+    showToast(`実機観戦のステージ ${stageNum} に編成（カード ${entry.card_ids.length} 枚）を紐付けました．`, "ok");
+  } catch (e) {
+    showToast("紐付け保存に失敗しました: " + e.message, "error");
+  }
+}
+
+async function exportSavedLoadoutsJson() {
+  readParamInputs();
+  await syncCollectorLoadoutsNow();
+  const store = await (await fetch("/api/collector/loadouts")).json();
+  const list = (store.saved && store.saved.length) ? store.saved : (store.current ? [store.current] : []);
+  try {
+    const res = await fetch("/api/save_text", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "collector_loadouts_export.json", content: JSON.stringify(list, null, 2) }),
+    });
+    const d = await res.json();
+    if (d.saved) showToast(`編成 JSON を保存しました: ${d.saved}`, "ok");
+  } catch (e) {
+    showToast("保存失敗: " + e.message, "error");
+  }
+}
+
+async function pollRealCollectorBadge() {
+  try {
+    const st = await (await fetch("/api/collector/status")).json();
+    const badge = document.getElementById("simRealColBadge");
+    if (!badge) return;
+    if (st.running) {
+      badge.textContent = `実機収集中: ${st.completed_iterations}周 / ${st.total_turns_recorded}T (${st.state_label})`;
+      badge.className = "px-2.5 py-1 rounded-full border font-semibold bg-emerald-50 text-emerald-800 border-emerald-300";
+    } else {
+      badge.textContent = `実機収集: 待機中${st.completed_iterations ? `（直近 ${st.completed_iterations}周・${st.total_turns_recorded}T）` : ""}`;
+      badge.className = "px-2.5 py-1 rounded-full border font-semibold bg-slate-100 text-slate-700 border-slate-300";
+    }
+  } catch {}
+}
+
+function initCollectModeTab() {
+  syncCollectorLoadoutsNow();
+  refreshCollectorDatasetsInSim();
+  pollRealCollectorBadge();
+  if (!REAL_COL_POLL) REAL_COL_POLL = setInterval(() => {
+    if (!document.getElementById("rtab-collect").classList.contains("hidden")) {
+      pollRealCollectorBadge();
+    }
+  }, 2000);
+}
+
+async function refreshCollectorDatasetsInSim() {
+  try {
+    const list = ((await (await fetch("/api/collector/datasets")).json()).datasets) || [];
+    const simSel = document.getElementById("simColDatasetSel");
+    const prevSim = simSel.value;
+    simSel.innerHTML = `<option value="">新しいデータセットを作成</option>` +
+      list.filter(d => d.source === "sim").map(d =>
+        `<option value="${esc(d.id)}">${esc(d.id)} (${(d.completed_runs || 0).toLocaleString()}ラン)</option>`
+      ).join("");
+    if ([...simSel.options].some(o => o.value === prevSim)) simSel.value = prevSim;
+
+    const insSel = document.getElementById("inspectDsSelect");
+    const prevIns = insSel.value;
+    insSel.innerHTML = list.length
+      ? list.map(d =>
+          `<option value="${esc(d.id)}">[${d.source === "real" ? "実機" : "シミュ"}] ${esc(d.id)} (${(d.total_turns || 0).toLocaleString()}T) ${esc(d.name || "")}</option>`
+        ).join("")
+      : `<option value="">データセットがありません</option>`;
+    if ([...insSel.options].some(o => o.value === prevIns)) insSel.value = prevIns;
+    if (insSel.value) await loadInspectDataset();
+  } catch {}
+}
+
+function runWorkerTraceChunk(worker, payload) {
+  return new Promise((resolve, reject) => {
+    const onMsg = (ev) => {
+      const d = ev.data;
+      if (d.runId !== payload.runId) return;
+      if (d.type === "trace_batch_result") {
+        worker.removeEventListener("message", onMsg);
+        resolve(d);
+      } else if (d.type === "error") {
+        worker.removeEventListener("message", onMsg);
+        reject(new Error(d.message));
+      }
+    };
+    worker.addEventListener("message", onMsg);
+    worker.postMessage({ type: "trace_batch", ...payload });
+  });
+}
+
+async function startSimTraceCollection() {
+  if (!WORKER_READY || !GK) { showToast("エンジン初期化中です．", "info"); return; }
+  if (SIM_COL_RUNNING) return;
+  readParamInputs();
+
+  const targetMode = document.getElementById("simColTarget").value;
+  let targets = [];
+  if (targetMode === "current") {
+    const st = currentStageObj();
+    targets = [{
+      name: `${st?.name || "カスタム"} (${LOADOUT.params.slice(0, 3).join("/")})`,
+      stage: st,
+      loadout: structuredClone(LOADOUT),
+    }];
+  } else if (targetMode === "all_saved") {
+    targets = getSavedList().map(x => ({
+      name: x.name,
+      stage: GK.loadout.getStage(x.loadout.stageId, x.loadout.customStage),
+      loadout: structuredClone(x.loadout),
+    }));
+  } else if (targetMode.startsWith("saved:")) {
+    const item = getSavedList()[Number(targetMode.slice(6))];
+    if (item) {
+      targets = [{
+        name: item.name,
+        stage: GK.loadout.getStage(item.loadout.stageId, item.loadout.customStage),
+        loadout: structuredClone(item.loadout),
+      }];
+    }
+  }
+  if (!targets.length) {
+    showToast("対象の保存済み編成がありません．", "error");
+    return;
+  }
+
+  const totalTarget = Math.max(0, parseInt(document.getElementById("simColRuns").value, 10) || 0);
+  const infinite = totalTarget === 0;
+  let seedCursor = (parseInt(document.getElementById("simColSeed").value, 10) || 1) >>> 0;
+  let datasetId = document.getElementById("simColDatasetSel").value || null;
+  const customName = document.getElementById("simColName").value.trim();
+  const dsMeta = {
+    name: customName || `シード連続収集 (${targets.map(t => t.name).join(", ").slice(0, 60)})`,
+    profile: SIM_PROFILE,
+    loadout_count: targets.length,
+  };
+
+  SIM_COL_RUNNING = true;
+  const baseRunId = ++SIM_COL_RUN_ID * 100000;
+  let subSeq = 0;
+  document.getElementById("btnSimColStart").classList.add("hidden");
+  document.getElementById("btnSimColStop").classList.remove("hidden");
+  document.getElementById("simColStatsBar").classList.remove("hidden");
+
+  let sessionRuns = 0;
+  let totalTurns = 0;
+  let targetRotIdx = 0;
+  let iterCursor = 1;
+  const t0 = performance.now();
+  const aiProf = getActiveAiProfile();
+  const chunkPerWorker = 25;
+
+  try {
+    // 既存データセット追記時は completed_runs を引き継ぐ
+    if (datasetId) {
+      try {
+        const det = await (await fetch(`/api/collector/datasets/${encodeURIComponent(datasetId)}?limit=1`)).json();
+        iterCursor = (Number(det.meta?.completed_runs) || 0) + 1;
+        totalTurns = Number(det.meta?.total_turns) || 0;
+      } catch {}
+    } else {
+      const initRes = await (await fetch("/api/collector/append_traces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dataset_id: null, source: "sim", meta: dsMeta, traces: [], runs: [] }),
+      })).json();
+      datasetId = initRes.dataset_id;
+    }
+    document.getElementById("scMetricDs").textContent = datasetId;
+
+    while (SIM_COL_RUNNING) {
+      if (!infinite && sessionRuns >= totalTarget) break;
+      const remain = infinite ? WORKERS.length * chunkPerWorker : (totalTarget - sessionRuns);
+      const tasks = [];
+      for (let wi = 0; wi < WORKERS.length; wi++) {
+        const cnt = Math.min(chunkPerWorker, remain - wi * chunkPerWorker);
+        if (cnt <= 0) break;
+        const tgt = targets[targetRotIdx % targets.length];
+        targetRotIdx++;
+        const thisSeed = seedCursor;
+        const thisIter = iterCursor;
+        seedCursor = (seedCursor + cnt) >>> 0;
+        iterCursor += cnt;
+        tasks.push(runWorkerTraceChunk(WORKERS[wi], {
+          runId: baseRunId + (++subSeq),
+          datasetId,
+          profile: SIM_PROFILE,
+          stage: tgt.stage,
+          loadout: tgt.loadout,
+          loadoutName: tgt.name,
+          startSeed: thisSeed,
+          startIteration: thisIter,
+          count: cnt,
+          aiProfile: aiProf,
+        }));
+      }
+      if (!tasks.length) break;
+
+      const results = await Promise.all(tasks);
+      const batchTraces = [];
+      const batchRuns = [];
+      for (const r of results) {
+        if (r?.traces?.length) batchTraces.push(...r.traces);
+        if (r?.runs?.length) batchRuns.push(...r.runs);
+      }
+      if (batchRuns.length) {
+        const saved = await (await fetch("/api/collector/append_traces", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dataset_id: datasetId,
+            source: "sim",
+            meta: dsMeta,
+            traces: batchTraces,
+            runs: batchRuns,
+          }),
+        })).json();
+        sessionRuns += batchRuns.length;
+        totalTurns = saved.total_turns ?? (totalTurns + batchTraces.length);
+      }
+
+      const elapsedSec = Math.max(0.01, (performance.now() - t0) / 1000);
+      const rps = Math.round(sessionRuns / elapsedSec);
+      document.getElementById("scMetricRuns").textContent = infinite
+        ? `${sessionRuns.toLocaleString()} (∞)`
+        : `${sessionRuns.toLocaleString()} / ${totalTarget.toLocaleString()}`;
+      document.getElementById("scMetricTurns").textContent = totalTurns.toLocaleString();
+      document.getElementById("scMetricSeed").textContent = String(seedCursor);
+      document.getElementById("scMetricSpeed").textContent = `${rps.toLocaleString()} runs/s`;
+      document.getElementById("simColSeed").value = String(seedCursor);
+    }
+    showToast(`トレース収集完了：${sessionRuns.toLocaleString()} ラン（累計 ${totalTurns.toLocaleString()} ターン）を保存しました．`, "ok");
+  } catch (e) {
+    showToast("トレース収集エラー: " + e.message, "error");
+  } finally {
+    SIM_COL_RUNNING = false;
+    document.getElementById("btnSimColStart").classList.remove("hidden");
+    document.getElementById("btnSimColStop").classList.add("hidden");
+    await refreshCollectorDatasetsInSim();
+    if (datasetId) {
+      document.getElementById("inspectDsSelect").value = datasetId;
+      await loadInspectDataset();
+    }
+  }
+}
+
+function stopSimTraceCollection() {
+  SIM_COL_RUNNING = false;
+}
+
+async function loadInspectDataset() {
+  const id = document.getElementById("inspectDsSelect").value;
+  if (!id) return;
+  try {
+    const data = await (await fetch(`/api/collector/datasets/${encodeURIComponent(id)}?limit=300`)).json();
+    INSPECT_META = data.meta || {};
+    INSPECT_TRACES = Array.isArray(data.traces) ? data.traces : [];
+    document.getElementById("shadowEvalBanner").classList.add("hidden");
+    document.getElementById("inspectMetaText").innerHTML =
+      `<b>${esc(INSPECT_META.id || id)}</b> [${INSPECT_META.source === "real" ? "実機観戦" : "シミュ連続"}] ・ ` +
+      `完了 <b>${(INSPECT_META.completed_runs || 0).toLocaleString()}</b> 周 ・ ` +
+      `累計 <b>${(INSPECT_META.total_turns || 0).toLocaleString()}</b> ターン（直近 ${INSPECT_TRACES.length} ターン表示中）`;
+    renderInspectTracesTable();
+  } catch (e) {
+    showToast("データセット読込失敗: " + e.message, "error");
+  }
+}
+
+async function runShadowEvalOnInspectTraces() {
+  if (!WORKER_READY || !GK) { showToast("エンジン初期化中です．", "info"); return; }
+  if (!INSPECT_TRACES.length) { showToast("比較するトレースがありません．", "error"); return; }
+  readParamInputs();
+  const stage = currentStageObj();
+  const runId = ++ACTIVE_RUN_ID;
+  const w = WORKERS[0];
+
+  try {
+    const evaluated = await new Promise((resolve, reject) => {
+      const onMsg = (ev) => {
+        const d = ev.data;
+        if (d.runId !== runId) return;
+        if (d.type === "shadow_eval_result") {
+          w.removeEventListener("message", onMsg);
+          resolve(d.records || []);
+        } else if (d.type === "error") {
+          w.removeEventListener("message", onMsg);
+          reject(new Error(d.message));
+        }
+      };
+      w.addEventListener("message", onMsg);
+      w.postMessage({
+        type: "shadow_eval_traces",
+        runId,
+        stage,
+        loadout: LOADOUT,
+        records: INSPECT_TRACES,
+        aiProfile: getActiveAiProfile(),
+      });
+    });
+
+    INSPECT_TRACES = evaluated;
+    const compared = evaluated.filter(r => r.sim_match_real != null);
+    const matched = compared.filter(r => r.sim_match_real);
+    const rate = compared.length ? ((matched.length / compared.length) * 100).toFixed(1) : "-";
+    const banner = document.getElementById("shadowEvalBanner");
+    banner.classList.remove("hidden");
+    banner.innerHTML =
+      `🧠 <b>候補評価値のシャドウ計算完了</b>：比較可能 <b>${compared.length}</b> ターン中，` +
+      `実機とシミュ推奨の一致 <b>${matched.length}</b> ターン（一致率 <b>${rate}%</b> ／ 乖離 <b>${compared.length - matched.length}</b> ターン）`;
+    renderInspectTracesTable();
+  } catch (e) {
+    showToast("候補評価値の計算に失敗しました: " + e.message, "error");
+  }
+}
+
+function renderInspectTracesTable() {
+  const tbody = document.querySelector("#inspectTracesTable tbody");
+  if (!INSPECT_TRACES.length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="text-center text-slate-400 py-8">トレースレコードがありません．</td></tr>`;
+    return;
+  }
+  const onlyMismatch = document.getElementById("inspectOnlyMismatch").checked;
+  const rows = [...INSPECT_TRACES].reverse().filter(r => !onlyMismatch || r.sim_match_real === false);
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="text-center text-emerald-700 py-6 font-semibold">乖離ターンはありません（すべて一致，または未計算です）．</td></tr>`;
+    return;
+  }
+  const attrLabel = t => t === "vocal" ? `<span class="text-rose-600 font-bold">Vo</span>`
+    : t === "dance" ? `<span class="text-sky-600 font-bold">Da</span>`
+    : t === "visual" ? `<span class="text-amber-600 font-bold">Vi</span>` : "-";
+
+  tbody.innerHTML = rows.slice(0, 250).map(tr => {
+    const buffs = Object.entries(tr.state?.buffs || {})
+      .map(([k, v]) => `${k}:${typeof v === "object" ? JSON.stringify(v) : v}`)
+      .join(" ");
+    const evalMap = new Map((tr.candidate_evals || []).map(e => [e.index, e]));
+    const handHtml = (tr.hand || []).map((h, idx) => {
+      const ev = evalMap.get(idx);
+      const isChosen = h.card_id === tr.chosen_card?.card_id && (tr.chosen_card?.index == null || tr.chosen_card.index === idx || tr.source === "real");
+      const simBest = ev?.selected || ev?.sim_selected;
+      const scoreTxt = ev?.eval_score != null ? `(${ev.eval_score})` : (h.eval_score != null ? `(${h.eval_score})` : "");
+      return `<span class="inline-block px-1.5 py-0.5 mr-1 mb-0.5 rounded border ${
+        isChosen ? "bg-pink-100 border-pink-300 text-pink-900 font-bold" : "bg-slate-50 border-slate-200 text-slate-700"
+      }">${simBest ? "★" : ""}${esc(h.name)}${esc(scoreTxt)}</span>`;
+    }).join("");
+    const matchHtml = tr.sim_match_real == null
+      ? `<span class="text-slate-400">-</span>`
+      : tr.sim_match_real
+        ? `<span class="text-emerald-600 font-bold">✔</span>`
+        : `<span class="text-rose-600 font-bold">⚡乖離</span>`;
+    const headId = tr.seed != null ? `#${tr.iteration}<div class="text-[10px] text-slate-400">seed:${tr.seed}</div>` : `#${tr.iteration} S${tr.stage || 1}`;
+    return `
+      <tr class="${tr.sim_match_real === false ? "bg-rose-50/40" : ""}">
+        <td class="text-center font-semibold">${headId}</td>
+        <td class="text-center">${tr.turn}${tr.remaining_turns != null ? `<span class="text-slate-400">(${tr.remaining_turns})</span>` : ""}</td>
+        <td class="text-center">${attrLabel(tr.turn_type)}</td>
+        <td class="text-center">${tr.state?.stamina ?? "-"} / <span class="text-cyan-700">${tr.state?.genki ?? "-"}</span></td>
+        <td class="text-left max-w-[170px] truncate" title="${esc(buffs)}">${esc(buffs || "-")}</td>
+        <td class="text-left">${handHtml}</td>
+        <td class="text-left font-bold text-pink-700">${esc(tr.chosen_card?.name || "-")}</td>
+        <td class="text-right font-bold text-emerald-700">${tr.score_delta != null ? (tr.score_delta >= 0 ? "+" : "") + tr.score_delta.toLocaleString() : "-"}</td>
+        <td class="text-right font-semibold">${tr.final_score != null ? tr.final_score.toLocaleString() : "-"}</td>
+        <td class="text-center">${matchHtml}</td>
+      </tr>`;
+  }).join("");
+}
+
+async function openSelectedDatasetDir() {
+  const id = document.getElementById("inspectDsSelect").value;
+  if (!id) return;
+  await fetch(`/api/collector/datasets/${encodeURIComponent(id)}/open`, { method: "POST" });
+}
+
+async function downloadSelectedDataset(kind) {
+  const id = document.getElementById("inspectDsSelect").value;
+  if (!id) return;
+  try {
+    const d = await (await fetch(`/api/collector/datasets/${encodeURIComponent(id)}/download/${kind}`)).json();
+    if (d.saved) showToast(`保存しました: ${d.saved}`, "ok");
+  } catch (e) {
+    showToast("保存失敗: " + e.message, "error");
+  }
+}
+
 // ================= イベント初期化 =================
 function updateStageCatButtons() {
   document.querySelectorAll("#stageCatTabs button").forEach(b => {
@@ -5441,11 +6058,20 @@ window.addEventListener("DOMContentLoaded", async () => {
     b.addEventListener("click", () => {
       const t = b.dataset.rtab;
       document.querySelectorAll("[data-rtab]").forEach(x => x.setAttribute("aria-selected", x === b ? "true" : "false"));
-      ["dist", "compare", "explore", "opt", "stats", "ai"].forEach(k => document.getElementById(`rtab-${k}`).classList.toggle("hidden", k !== t));
+      ["dist", "compare", "explore", "opt", "stats", "ai", "collect"].forEach(k => document.getElementById(`rtab-${k}`).classList.toggle("hidden", k !== t));
       if (t === "compare") renderRehearsalCompare();
       if (t === "opt") syncOptInputsFromLoadout(!OPT_INPUTS_INIT);
       if (t === "ai") { updateCalTargetSummary(); renderAiCardSliders(); renderManualCardSelects(); }
+      if (t === "collect") initCollectModeTab();
     });
+  });
+  document.getElementById("simColInfinite").addEventListener("change", e => {
+    const inp = document.getElementById("simColRuns");
+    if (e.target.checked) inp.value = "0";
+    else if (Number(inp.value) === 0) inp.value = "2000";
+  });
+  document.getElementById("simColRuns").addEventListener("input", e => {
+    document.getElementById("simColInfinite").checked = (Number(e.target.value) === 0);
   });
   for (const k of WEIGHT_KEYS) {
     document.getElementById(`wSlider_${k}`).addEventListener("input", e => {

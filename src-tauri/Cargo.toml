@@ -1,12 +1,17 @@
 [package]
 name = "gakumas-rehearsal-tool"
-version = "2.2.5"
-description = "学マス リハーサル自動周回＆スコア集計ツール"
+version = "2.2.6"
+description = "学マス リハーサル実機データ＆スコア集計ツール"
 edition = "2021"
+default-run = "GakumasRehearsalTool"
 
 [[bin]]
 name = "GakumasRehearsalTool"
 path = "src/main.rs"
+
+[[bin]]
+name = "GakumasDataCollector"
+path = "src/bin/collector_cli.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

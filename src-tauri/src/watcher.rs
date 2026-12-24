@@ -21,10 +21,10 @@ use crate::imgproc::{crop_rel, match_template, resize_rgb, FloatImg};
 use crate::{dashboard, gkdata, winapi};
 
 #[derive(Clone)]
-struct CardTemplate {
-    card_id: i64,
+pub struct CardTemplate {
+    pub card_id: i64,
     /// イラスト中央部（文字・コスト等の変動部分を除外）の元画像．
-    art: RgbImage,
+    pub art: RgbImage,
 }
 
 #[derive(Clone, Debug)]
@@ -88,7 +88,7 @@ impl HandWatcher {
         })
     }
 
-    fn load_templates(card_ids: &[i64], idol_id: Option<&str>) -> Vec<CardTemplate> {
+    pub fn load_templates(card_ids: &[i64], idol_id: Option<&str>) -> Vec<CardTemplate> {
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for &cid in card_ids {
@@ -121,7 +121,7 @@ impl HandWatcher {
     }
 
     /// 1 枚のゲーム画面から手札領域内のカードを検出する．
-    fn detect_in_image(img: &RgbImage, region: [f64; 4], threshold: f32, templates: &[CardTemplate]) -> Vec<DetectedCard> {
+    pub fn detect_in_image(img: &RgbImage, region: [f64; 4], threshold: f32, templates: &[CardTemplate]) -> Vec<DetectedCard> {
         if templates.is_empty() {
             return vec![];
         }

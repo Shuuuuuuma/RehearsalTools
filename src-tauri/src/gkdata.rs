@@ -834,7 +834,7 @@ pub fn check_app_update() -> Result<Value, String> {
 /// 最新 exe をダウンロードし，現プロセス終了後に差し替えて再起動するスクリプトを起動する（リリース版のみ）．
 pub fn download_and_prepare_self_update(download_url: &str) -> Result<Value, String> {
     if cfg!(debug_assertions) {
-        return Err("開発起動（cargo run）中は自動差し替えできません．リリースページから確認してください．".into());
+        return Err("開発起動（cargo run）中はアプリ更新できません．リリースページから確認してください．".into());
     }
     let prefix = format!("https://github.com/{APP_REPO}/releases/");
     if !download_url.starts_with(&prefix) {

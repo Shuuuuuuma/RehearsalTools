@@ -43,3 +43,11 @@ pub fn screenshot_dir() -> PathBuf {
 pub fn gkdata_dir() -> PathBuf {
     data_dir().join("gkdata")
 }
+
+pub fn datasets_dir() -> PathBuf {
+    data_dir().join("datasets")
+}
+
+pub fn collector_loadouts_path() -> PathBuf {
+    data_dir().join("collector_loadouts.json")
+}

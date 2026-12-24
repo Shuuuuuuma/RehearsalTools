@@ -15,6 +15,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
+use crate::collector::{self, CollectStartReq, DataCollector, DatasetHandle};
 use crate::config::{point, regions, s, ConfigStore};
 use crate::dashboard::{self, AutoResultScanner};
 use crate::detector::{lineup_distance, visible};
@@ -91,6 +92,7 @@ fn cell_value(v: &Value) -> Result<Option<i64>, (u16, String)> {
 pub struct App {
     pub config: Arc<ConfigStore>,
     pub runner: Arc<AutomationRunner>,
+    pub collector: Arc<DataCollector>,
     pub storage: Arc<ScoreStorage>,
     pub scanner: Arc<AutoResultScanner>,
     pub watcher: Arc<HandWatcher>,
@@ -103,12 +105,13 @@ impl App {
     pub fn new(
         config: Arc<ConfigStore>,
         runner: Arc<AutomationRunner>,
+        collector: Arc<DataCollector>,
         storage: Arc<ScoreStorage>,
         scanner: Arc<AutoResultScanner>,
         watcher: Arc<HandWatcher>,
         hotkeys: Arc<Mutex<Vec<String>>>,
     ) -> Self {
-        App { config, runner, storage, scanner, watcher, hotkeys, window: OnceLock::new(), lineup_screen: Mutex::new(None) }
+        App { config, runner, collector, storage, scanner, watcher, hotkeys, window: OnceLock::new(), lineup_screen: Mutex::new(None) }
     }
 
     fn hwnd(&self) -> Result<winapi::Hwnd, (u16, String)> {
@@ -129,7 +132,7 @@ impl App {
         let (label, title, clean_path) = match path {
             "/simulator" | "/simulator.html" => ("sub_simulator", "学マス コンテストシミュレーター", "/simulator"),
             "/" | "/index.html" => ("sub_dashboard", "学マス リハーサル結果ダッシュボード", "/"),
-            "/automation" | "/automation.html" => ("sub_automation", "学マス リハーサル自動周回", "/automation"),
+            "/automation" | "/automation.html" => ("sub_automation", "学マス リハーサル実機データ", "/automation"),
             _ => return Err(bad("不正なページ指定です")),
         };
         let Some(main_w) = self.window.get() else {
@@ -192,6 +195,9 @@ impl App {
             ("GET", ["api", "auto", "env"]) => self.env(),
             ("GET", ["api", "auto", "status"]) => ok(self.runner.get_status()),
             ("POST", ["api", "auto", "start"]) => {
+                if self.collector.running() {
+                    return Err(bad("観戦データ収集中は通常周回を開始できません"));
+                }
                 let n = body["iterations"].as_i64().ok_or_else(|| bad("周回数が必要です"))?;
                 let sid = body["session_id"].as_str().filter(|s| !s.is_empty()).map(String::from);
                 self.runner.start(n, sid).map(Value::from).map_err(bad).and_then(ok)
@@ -213,21 +219,21 @@ impl App {
             ("GET", ["api", "auto", "preview"]) => png(&self.screen()?),
             ("GET", ["api", "auto", "detect"]) => ok(Value::Object(self.runner.detector.check_all(&self.screen()?))),
             ("POST", ["api", "auto", "reference", button]) => {
-                if !["start", "skip", "end", "confirm"].contains(button) {
-                    return Err(bad("button は start / skip / end / confirm"));
+                if !["start", "skip", "end", "confirm", "match_start", "stage_next"].contains(button) {
+                    return Err(bad("button は start / skip / end / confirm / match_start / stage_next"));
                 }
                 let p = self.runner.detector.save_reference(button, &self.screen()?).map_err(|e| (500, e))?;
                 ok(json!({"ok": true, "path": p.to_string_lossy()}))
             }
             ("GET", ["api", "auto", "reference", button]) => {
-                if !["start", "skip", "end", "confirm"].contains(button) {
-                    return Err(bad("button は start / skip / end / confirm"));
+                if !["start", "skip", "end", "confirm", "match_start", "stage_next"].contains(button) {
+                    return Err(bad("button は start / skip / end / confirm / match_start / stage_next"));
                 }
                 file(&ConfigStore::reference_path(s(&self.config.get()["buttons"][*button]["reference"])))
             }
             ("POST", ["api", "auto", "click_test"]) => {
-                if self.runner.running() {
-                    return Err(bad("自動周回中はテストできません"));
+                if self.runner.running() || self.collector.running() {
+                    return Err(bad("実機データ計測中はテストできません"));
                 }
                 let h = self.hwnd()?;
                 let cfg = self.config.get();
@@ -249,8 +255,8 @@ impl App {
             // ---------------- 設定 ----------------
             ("GET", ["api", "auto", "config"]) => ok(self.config.get()),
             ("POST", ["api", "auto", "config"]) => {
-                if self.runner.running() {
-                    return Err(bad("自動周回中は設定を変更できません"));
+                if self.runner.running() || self.collector.running() {
+                    return Err(bad("実機データ計測中は設定を変更できません"));
                 }
                 let cfg = self.config.update(&body);
                 self.runner.reset_reader(); // OCR 設定を反映
@@ -444,6 +450,66 @@ impl App {
                 Ok(Resp { status: 200, content_type: "image/png", body: bytes })
             }
 
+            // ================= 実機観戦データ収集＆データセット（collector） =================
+            ("GET", ["api", "collector", "status"]) => ok(self.collector.get_status()),
+            ("POST", ["api", "collector", "start"]) => {
+                let req = CollectStartReq::from_json(&body);
+                self.collector.start(req, self.runner.running()).map_err(bad).and_then(ok)
+            }
+            ("POST", ["api", "collector", "abort"]) => {
+                self.collector.abort();
+                ok(json!({"ok": true}))
+            }
+            ("POST", ["api", "collector", "probe"]) => {
+                let st_idx = body["stage"].as_u64().unwrap_or(1).saturating_sub(1).min(2) as usize;
+                let explicit_cards = body["card_ids"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_i64()).filter(|&x| x > 0).collect::<Vec<_>>());
+                let explicit_idol = body["idol_id"]
+                    .as_i64()
+                    .map(|v| v.to_string())
+                    .or_else(|| body["idol_id"].as_str().filter(|s| !s.is_empty()).map(String::from));
+                self.collector.probe(st_idx, explicit_cards, explicit_idol).map_err(bad).and_then(ok)
+            }
+            ("GET", ["api", "collector", "preview"]) => {
+                let bytes = self.collector.preview_png().ok_or_else(not_found)?;
+                Ok(Resp { status: 200, content_type: "image/png", body: bytes })
+            }
+            ("GET", ["api", "collector", "loadouts"]) => ok(collector::load_loadout_store()),
+            ("POST", ["api", "collector", "loadouts"]) => {
+                collector::save_loadout_store(&body).map_err(bad).and_then(ok)
+            }
+            ("GET", ["api", "collector", "datasets"]) => ok(json!({"datasets": collector::list_datasets()})),
+            ("GET", ["api", "collector", "datasets", dsid]) => {
+                let limit = query.get("limit").and_then(|v| v.parse().ok()).unwrap_or(200);
+                collector::get_dataset_detail(dsid, limit).map_err(bad).and_then(ok)
+            }
+            ("POST", ["api", "collector", "datasets", dsid, "open"]) => {
+                if !session::valid_id(dsid) {
+                    return Err(bad("不正なデータセット ID です"));
+                }
+                let ds = DatasetHandle::at(dsid);
+                if !ds.dir.is_dir() {
+                    return Err(not_found());
+                }
+                winapi::open_path(&ds.dir.to_string_lossy());
+                ok(json!({"path": ds.dir.to_string_lossy()}))
+            }
+            ("GET", ["api", "collector", "datasets", dsid, "download", kind]) => {
+                let (name, bytes) = collector::export_dataset_jsonl(dsid, kind).map_err(bad)?;
+                self.save_dialog(&name, &bytes)
+            }
+            ("POST", ["api", "collector", "append_traces"]) => {
+                let dsid = body["dataset_id"].as_str().filter(|s| !s.trim().is_empty());
+                let source = body["source"].as_str().unwrap_or("sim");
+                let meta = &body["meta"];
+                let traces = body["traces"].as_array().cloned().unwrap_or_default();
+                let runs = body["runs"].as_array().cloned().unwrap_or_default();
+                collector::append_external_batch(dsid, source, meta, &traces, &runs)
+                    .map_err(bad)
+                    .and_then(ok)
+            }
+
             // ================= 画面用の小道具 =================
             ("GET", ["api", "app", "update_check"]) => gkdata::check_app_update().map_err(|e| (502, e)).and_then(ok),
             ("POST", ["api", "app", "self_update"]) => {
@@ -554,7 +620,7 @@ impl App {
     /// 保存済みスクショを今の読み取り方式で読み直す（手修正した行はそのまま）．
     fn reocr(&self, sid: &str) -> R {
         if self.runner.running() {
-            return Err(bad("自動周回中は実行できません"));
+            return Err(bad("実機データ計測中は実行できません"));
         }
         let s = open_session(sid)?;
         let cfg = self.config.get();

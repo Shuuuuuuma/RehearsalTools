@@ -1,5 +1,6 @@
 /* Gakumas Local Simulator WebWorker (with CalibratedStrategy support) */
 let gk = null;
+let invS = Object.create(null);
 let loadedEngineScript = null;
 const simulations = new Map();
 const canceledBatches = new Set();
@@ -141,6 +142,8 @@ async function handle(msg) {
     simulations.clear();
     const factory = useUnoeins ? self.createGkRuntimeUnoeins : self.createGkRuntimeRis;
     gk = factory(msg.csvMap || {});
+    invS = Object.create(null);
+    for (const [k, v] of Object.entries(gk.engine.S)) invS[v] = k;
     postMessage({ type: "ready", id: msg.id });
     return;
   }
@@ -213,6 +216,248 @@ async function handle(msg) {
     }
     postMessage({ type: "batch_result", runId, results: out, canceled: canceledBatches.has(runId) });
     canceledBatches.delete(runId);
+    return;
+  }
+
+  // 1 ターンごとの詳細トレース収集バッチ（シード連続大量試行）
+  if (type === "trace_batch") {
+    const {
+      runId,
+      datasetId,
+      profile = "unoeins",
+      stage,
+      loadout,
+      loadoutName = "現在編成",
+      startSeed = 1,
+      startIteration = 1,
+      count = 25,
+      strategyName = "HeuristicStrategy",
+      aiProfile = null,
+    } = msg;
+    canceledBatches.delete(runId);
+    const cfg = buildConfig(stage, loadout);
+    const engine = new gk.engine.StageEngine(cfg, null);
+    const strategy = createStrategy(engine, strategyName, aiProfile);
+    engine.strategy = strategy;
+    const S = gk.engine.S;
+    const skipBuffs = new Set([
+      "logs", "graphData", "stamina", "genki", "score", "turnsElapsed", "turnsRemaining",
+      "turnTypes", "cardMap", "deckCards", "handCards", "discardedCards", "removedCards",
+      "heldCards", "pDrinks", "effects", "turn",
+    ]);
+    const cname = (id) => (id > 0 ? gk.data.SkillCards.getById(id)?.name || `Card#${id}` : "パス");
+    const isUpg = (id) => !!gk.data.SkillCards.getById(id)?.upgraded;
+
+    const traces = [];
+    const runs = [];
+    try {
+      for (let r = 0; r < count; r++) {
+        if (canceledBatches.has(runId)) break;
+        const seed = (startSeed + r) >>> 0;
+        const iteration = startIteration + r;
+        const ts = new Date().toISOString();
+        gk.engine.resetRand(seed);
+        const rawRun = await new gk.engine.StagePlayer(engine, strategy).play();
+        const fr = gk.simUtils.formatRun(rawRun);
+
+        let runningScore = 0;
+        const runningState = Object.create(null);
+        let curTurn = 0, curType = null, curMult = null, actionInTurn = 0;
+        const decs = [];
+
+        for (const entry of fr.logs || []) {
+          if (entry.logType === "startTurn") {
+            curTurn = entry.data.num;
+            curType = entry.data.type;
+            curMult = entry.data.multiplier;
+            actionInTurn = 0;
+          } else if (entry.logType === "diff") {
+            const fn = invS[entry.data.field];
+            if (fn) runningState[fn] = entry.data.next;
+            if (entry.data.field === S.score) runningScore = Number(entry.data.next) || 0;
+          } else if (entry.logType === "hand") {
+            const d = entry.data;
+            const decoded = { ...runningState };
+            for (const [k, v] of Object.entries(d.state || {})) {
+              if (k !== "turn") decoded[invS[Number(k)] || k] = v;
+            }
+            const tInfo = d.state?.turn || {};
+            const hcs = d.handCards || [];
+            const evs = d.scores || [];
+            const sel = d.selectedIndex;
+            const buffs = {};
+            for (const [bk, bv] of Object.entries(decoded)) {
+              if (skipBuffs.has(bk) || bv == null) continue;
+              if (typeof bv === "number" && bv === 0) continue;
+              if (typeof bv === "string" && (bv === "none" || bv === "")) continue;
+              if (Array.isArray(bv) && bv.length === 0) continue;
+              buffs[bk] = bv;
+            }
+            decs.push({
+              turn: curTurn || (tInfo.elapsed != null ? tInfo.elapsed + 1 : decs.length + 1),
+              action_in_turn: actionInTurn++,
+              remaining_turns: tInfo.remaining ?? null,
+              turn_type: curType || (tInfo.types ? tInfo.types[tInfo.elapsed || 0] : null),
+              multiplier: curMult ?? tInfo.multiplier ?? null,
+              hand: hcs.map((hc, idx) => ({
+                index: idx, card_id: hc.id, name: cname(hc.id), upgraded: isUpg(hc.id), c11n: hc.c11n || null,
+              })),
+              candidate_evals: hcs.map((hc, idx) => ({
+                index: idx, card_id: hc.id, name: cname(hc.id),
+                eval_score: evs[idx] != null && Number.isFinite(evs[idx]) ? Math.round(evs[idx]) : null,
+                selected: idx === sel,
+              })),
+              chosen_card: sel != null && hcs[sel]
+                ? {
+                    index: sel, card_id: hcs[sel].id, name: cname(hcs[sel].id),
+                    eval_score: evs[sel] != null && Number.isFinite(evs[sel]) ? Math.round(evs[sel]) : null,
+                  }
+                : { index: -1, card_id: 0, name: "パス（メンタル休憩）", eval_score: null },
+              stamina: decoded.stamina ?? null,
+              genki: decoded.genki ?? 0,
+              buffs,
+              score_before: runningScore,
+            });
+          }
+        }
+        const finalScore = Number(fr.score) || runningScore;
+        for (let idx = 0; idx < decs.length; idx++) {
+          const dec = decs[idx];
+          const scoreAfter = idx + 1 < decs.length ? decs[idx + 1].score_before : finalScore;
+          traces.push({
+            dataset_id: datasetId,
+            source: "sim",
+            profile,
+            iteration,
+            timestamp: ts,
+            stage: 1,
+            slot: 1,
+            seed,
+            run_uid: `${datasetId}-${String(iteration).padStart(6, "0")}`,
+            loadout_name: loadoutName,
+            turn: dec.turn,
+            action_in_turn: dec.action_in_turn,
+            remaining_turns: dec.remaining_turns,
+            turn_type: dec.turn_type,
+            multiplier: dec.multiplier != null ? Math.round(dec.multiplier * 1000) / 1000 : null,
+            hand: dec.hand,
+            candidate_evals: dec.candidate_evals,
+            chosen_card: dec.chosen_card,
+            state: { stamina: dec.stamina, genki: dec.genki, buffs: dec.buffs },
+            score_before: dec.score_before,
+            score_delta: scoreAfter - dec.score_before,
+            score_after: scoreAfter,
+            final_score: finalScore,
+          });
+        }
+        runs.push({
+          dataset_id: datasetId,
+          source: "sim",
+          profile,
+          iteration,
+          timestamp: ts,
+          loadout_name: loadoutName,
+          seed,
+          final_score: finalScore,
+          turns_recorded: decs.length,
+          chosen_cards: decs.map((d) => d.chosen_card.card_id),
+          chosen_card_names: decs.map((d) => d.chosen_card.name),
+        });
+      }
+    } finally {
+      gk.engine.resetRand(Math.floor(Math.random() * 2 ** 32));
+    }
+    postMessage({
+      type: "trace_batch_result",
+      runId,
+      traces,
+      runs,
+      canceled: canceledBatches.has(runId),
+    });
+    canceledBatches.delete(runId);
+    return;
+  }
+
+  // 実機観戦トレース配列に対して候補評価値（candidate_evals）をシャドウ算出
+  if (type === "shadow_eval_traces") {
+    const { runId, stage, loadout, records, strategyName = "HeuristicStrategy", aiProfile = null } = msg;
+    const cfg = buildConfig(stage, loadout);
+    const engine = new gk.engine.StageEngine(cfg, null);
+    const strategy = createStrategy(engine, strategyName, aiProfile);
+    engine.strategy = strategy;
+    const S = gk.engine.S;
+    const out = [];
+
+    for (const rec of records || []) {
+      engine.logger.reset();
+      let st = engine.getInitialState();
+      st = engine.startStage(st);
+      const totalTurns = (st[S.turnTypes] || []).length || 12;
+      if (rec.remaining_turns != null) {
+        const rem = Math.max(1, Math.min(totalTurns, Number(rec.remaining_turns)));
+        st[S.turnsRemaining] = rem;
+        st[S.turnsElapsed] = Math.max(0, totalTurns - rem);
+      } else if (rec.turn != null) {
+        const el = Math.max(0, Math.min(totalTurns - 1, Number(rec.turn) - 1));
+        st[S.turnsElapsed] = el;
+        st[S.turnsRemaining] = Math.max(1, totalTurns - el);
+      }
+      if (rec.turn_type && Array.isArray(st[S.turnTypes])) {
+        st[S.turnTypes] = [...st[S.turnTypes]];
+        st[S.turnTypes][st[S.turnsElapsed]] = rec.turn_type;
+      }
+      if (rec.state?.stamina != null) st[S.stamina] = Number(rec.state.stamina);
+      if (rec.state?.genki != null) st[S.genki] = Number(rec.state.genki);
+      if (rec.score_before != null) st[S.score] = Number(rec.score_before);
+      st[S.cardUsesRemaining] = 1;
+      for (const [bk, bv] of Object.entries(rec.state?.buffs || {})) {
+        if (S[bk] != null && bv != null) st[S[bk]] = bv;
+      }
+      const usedRefs = new Set();
+      const handRefs = [];
+      st[S.cardMap] = [...st[S.cardMap]];
+      for (const hc of rec.hand || []) {
+        const cid = Number(hc.card_id);
+        let ref = st[S.cardMap].findIndex((c, idx) => c && c.id === cid && !usedRefs.has(idx));
+        if (ref < 0) {
+          ref = st[S.cardMap].length;
+          st[S.cardMap].push({ id: cid, baseId: cid, c11n: {} });
+        }
+        usedRefs.add(ref);
+        handRefs.push(ref);
+      }
+      st[S.handCards] = handRefs;
+      await strategy.evaluate(st);
+      const rawLogs = engine.logger.getLogs(st);
+      const handLogs = (rawLogs || []).filter((l) => l.logType === "hand");
+      const lastHand = handLogs[handLogs.length - 1]?.data;
+      if (!lastHand) {
+        out.push(rec);
+        continue;
+      }
+      const evals = (rec.hand || []).map((hc, idx) => {
+        const sc = lastHand.scores?.[idx];
+        return {
+          index: idx,
+          card_id: hc.card_id,
+          name: hc.name || gk.data.SkillCards.getById(hc.card_id)?.name || `Card#${hc.card_id}`,
+          eval_score: sc != null && Number.isFinite(sc) ? Math.round(sc) : null,
+          sim_selected: idx === lastHand.selectedIndex,
+        };
+      });
+      const simPick = lastHand.selectedIndex != null && evals[lastHand.selectedIndex]
+        ? evals[lastHand.selectedIndex].card_id
+        : 0;
+      const realPick = rec.chosen_card?.card_id ?? null;
+      out.push({
+        ...rec,
+        candidate_evals: evals,
+        sim_recommended_card_id: simPick,
+        sim_match_real: realPick != null ? simPick === realPick : null,
+      });
+    }
+    postMessage({ type: "shadow_eval_result", runId, records: out });
+    return;
   }
 }
 

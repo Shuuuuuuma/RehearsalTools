@@ -96,7 +96,7 @@ pub struct ScreenDetector {
     refs: Mutex<HashMap<String, (SystemTime, Arc<RgbImage>)>>,
 }
 
-pub const BUTTONS: [&str; 4] = ["start", "skip", "end", "confirm"];
+pub const BUTTONS: [&str; 6] = ["start", "skip", "end", "confirm", "match_start", "stage_next"];
 
 impl ScreenDetector {
     pub fn new(config: Arc<ConfigStore>) -> Self {
@@ -190,12 +190,13 @@ impl ScreenDetector {
         }
         let prep = Self::check_preparing(&cfg, screen);
         if prep["visible"] == json!(true) {
-            out["skip"]["visible"] = json!(false); // 準備中はスキップを押せる状態とみなさない
+            out["skip"]["visible"] = json!(false); // 準備中はスキップや対戦開始を押せる状態とみなさない
+            out["match_start"]["visible"] = json!(false);
         }
         out.insert("preparing".into(), prep);
         if visible(&out, "confirm") {
             // ダイアログの下のボタンは押せないので見えていない扱い
-            for k in ["start", "skip", "end"] {
+            for k in ["start", "skip", "end", "match_start", "stage_next"] {
                 out[k]["visible"] = json!(false);
             }
         }
