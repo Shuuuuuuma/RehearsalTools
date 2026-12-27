@@ -1,6 +1,6 @@
 [package]
 name = "gakumas-rehearsal-tool"
-version = "2.2.6"
+version = "2.2.7"
 description = "学マス リハーサル実機データ＆スコア集計ツール"
 edition = "2021"
 default-run = "GakumasRehearsalTool"

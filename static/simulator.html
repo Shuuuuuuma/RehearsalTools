@@ -1188,11 +1188,28 @@ async function switchSimProfile(nextProfile, { silent = false, keepStage = true 
   }
 }
 
+let HIDDEN_ITEM_IDS = new Set();
+let HIDDEN_CARD_IDS = new Set();
+let HIDDEN_P_IDOL_IDS = new Set();
+
+function parseHiddenSetFromJs(jsText, constName) {
+  if (!jsText) return null;
+  const re = new RegExp(`export\\s+const\\s+${constName}\\s*=\\s*new\\s+Set\\s*\\(\\s*\\[([^\\]]*)\\]\\s*\\)`);
+  const m = jsText.match(re);
+  if (!m) return null;
+  const nums = m[1].split(",").map(s => parseInt(s.trim(), 10)).filter(n => Number.isFinite(n));
+  return new Set(nums);
+}
+
 async function applyRuntime(meta, { prevStageObj = null } = {}) {
   const factory = SIM_PROFILE === "unoeins"
     ? globalThis.createGkRuntimeUnoeins
     : globalThis.createGkRuntimeRis;
   GK = factory(CSV_MAP);
+  const hiddenJs = CSV_MAP["hidden.js"] || "";
+  HIDDEN_ITEM_IDS = parseHiddenSetFromJs(hiddenJs, "HIDDEN_ITEM_IDS") || GK.data.HIDDEN_ITEM_IDS || new Set();
+  HIDDEN_CARD_IDS = parseHiddenSetFromJs(hiddenJs, "HIDDEN_CARD_IDS") || GK.data.HIDDEN_CARD_IDS || new Set();
+  HIDDEN_P_IDOL_IDS = parseHiddenSetFromJs(hiddenJs, "HIDDEN_P_IDOL_IDS") || GK.data.HIDDEN_P_IDOL_IDS || new Set();
   renderDataBadge(meta);
   if (!LOADOUT.stageId) {
     const def = GK.loadout.loadoutFromSearchParams(new URLSearchParams(""));
@@ -1376,14 +1393,14 @@ function idolNameById(idolId) {
 function isEntityAllowedForStage(entity, kind, stage = currentStageObj()) {
   if (!entity) return false;
   if (kind === "pItem") {
-    if (entity.mode !== "stage" || GK.data.HIDDEN_ITEM_IDS.has(entity.id)) return false;
+    if (entity.mode !== "stage" || HIDDEN_ITEM_IDS.has(entity.id)) return false;
   } else {
     // デフォルト札・トラブル・非表示・レジェンド（L）カードは編成／探索対象から除外
-    if (entity.sourceType === "default" || entity.type === "trouble" || entity.rarity === "L" || GK.data.HIDDEN_CARD_IDS.has(entity.id)) return false;
+    if (entity.sourceType === "default" || entity.type === "trouble" || entity.rarity === "L" || HIDDEN_CARD_IDS.has(entity.id)) return false;
   }
   // sourceType === "pIdol" なのに pIdolId が無いカードは試合中に生成されるトークンカードのため除外
   if (entity.sourceType === "pIdol" && !entity.pIdolId) return false;
-  if (entity.pIdolId && GK.data.HIDDEN_P_IDOL_IDS.has(entity.pIdolId)) return false;
+  if (entity.pIdolId && HIDDEN_P_IDOL_IDS.has(entity.pIdolId)) return false;
   const reqPlan = stage?.plan && stage.plan !== "free" ? stage.plan : null;
   if (reqPlan && entity.plan !== reqPlan && entity.plan !== "free") return false;
   if (SELECTED_IDOL_ID) {
@@ -1531,7 +1548,7 @@ function populatePIdols() {
   const reqPlan = stage?.plan && stage.plan !== "free" ? stage.plan : null;
   const playableIdolIds = new Set(
     GK.data.PIdols.getAll()
-      .filter(p => !GK.data.HIDDEN_P_IDOL_IDS.has(p.id) && (!reqPlan || p.plan === reqPlan))
+      .filter(p => !HIDDEN_P_IDOL_IDS.has(p.id) && (!reqPlan || p.plan === reqPlan))
       .map(p => p.idolId)
   );
   const sel = document.getElementById("pIdolSelect");
@@ -3648,12 +3665,12 @@ function renderBanModalGrid() {
       if (!isEntityAllowedForStage(x, BAN_MODAL_KIND, stage)) return false;
     } else {
       if (isItem) {
-        if (x.mode !== "stage" || GK.data.HIDDEN_ITEM_IDS.has(x.id)) return false;
+        if (x.mode !== "stage" || HIDDEN_ITEM_IDS.has(x.id)) return false;
       } else {
-        if (x.sourceType === "default" || x.type === "trouble" || x.rarity === "L" || GK.data.HIDDEN_CARD_IDS.has(x.id)) return false;
+        if (x.sourceType === "default" || x.type === "trouble" || x.rarity === "L" || HIDDEN_CARD_IDS.has(x.id)) return false;
       }
       if (x.sourceType === "pIdol" && !x.pIdolId) return false;
-      if (x.pIdolId && GK.data.HIDDEN_P_IDOL_IDS.has(x.pIdolId)) return false;
+      if (x.pIdolId && HIDDEN_P_IDOL_IDS.has(x.pIdolId)) return false;
     }
     if (onlyBanned && !targetSet.has(x.id)) return false;
     const isSig = x.sourceType === "pIdol" || !!entityIdolId(x);

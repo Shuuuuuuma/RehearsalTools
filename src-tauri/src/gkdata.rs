@@ -24,7 +24,7 @@ use windows::Win32::Networking::WinHttp::{
 use crate::paths;
 
 /// 同梱 CSV を取得した時点のコミット SHA（unoeins / ris）．
-pub const BUNDLED_COMMIT_UNOEINS: &str = "4201f5c2d2f2f2a472a1212230b666eeded0ff5f";
+pub const BUNDLED_COMMIT_UNOEINS: &str = "f6226e2c28dc4df684487f215b283b4d5e2aa850";
 pub const BUNDLED_COMMIT_RIS: &str = "d7c32fbf87db3d2e75ad5457c57cbd549c31c2a2";
 const APP_REPO: &str = "Shuuuuuuma/RehearsalTools";
 /// 画像フォールバック用のリポジトリ一覧
@@ -223,6 +223,12 @@ pub fn csv_bundle(profile: Option<&str>) -> Value {
             .unwrap_or_default();
         files.insert(name.to_string(), Value::String(content));
     }
+    // 非表示 ID リスト（hidden.js）もキャッシュがあれば同梱して UI 側で動的反映する
+    if let Ok(hidden_js) = fs::read_to_string(dir.join("hidden.js")) {
+        if !hidden_js.trim().is_empty() {
+            files.insert("hidden.js".to_string(), Value::String(hidden_js));
+        }
+    }
     json!({
         "profile": prof,
         "meta": status(Some(prof)),
@@ -347,7 +353,7 @@ struct RepoCommit {
 }
 
 fn fetch_latest_csv_commit(repo: &str) -> Result<RepoCommit, String> {
-    let api_path = format!("/repos/{repo}/commits?path=packages/gakumas-data/csv&per_page=1");
+    let api_path = format!("/repos/{repo}/commits?path=packages/gakumas-data&per_page=1");
     let (code, body) = https_get("api.github.com", &api_path, Some("application/vnd.github+json"))?;
     if code != 200 {
         return Err(format!("{repo} の最新コミット取得に失敗しました（HTTP {code}）"));
@@ -586,6 +592,15 @@ fn download_csvs_from_github(
         let part = h.join().map_err(|_| "ダウンロードスレッドでエラーが発生しました".to_string())??;
         for (k, v) in part {
             downloaded.insert(k, v);
+        }
+    }
+    // 非表示 ID リスト（utils/hidden.js）も併せて取得し，未強化アイテム／カードの解禁に exe 更新なしで追従できるようにする
+    let hidden_path = format!("/{}/{}/packages/gakumas-data/utils/hidden.js", primary.repo, primary.sha);
+    if let Ok((200, bytes)) = https_get("raw.githubusercontent.com", &hidden_path, None) {
+        if let Ok(text) = String::from_utf8(bytes) {
+            if !text.trim().is_empty() {
+                downloaded.insert("hidden.js".to_string(), text);
+            }
         }
     }
     Ok(downloaded)

@@ -170,7 +170,7 @@ id,idolId,title,rarity,plan,recommendedEffect
 169,2,標,SSR,sense,concentration
 170,9,標,SSR,sense,concentration
 171,12,海奏ララバイ,SSR,logic,motivation
-172,3,ガラクタロード,SSR,logic,motivation
+172,7,ガラクタロード,SSR,anomaly,fullPower
 173,10,ガラクタロード,SSR,sense,goodConditionTurns
-174,4,ガラクタロード,SSR,logic,goodImpressionTurns
-175,7,ガラクタロード,SSR,anomaly,fullPower
+174,3,ガラクタロード,SSR,logic,motivation
+175,4,ガラクタロード,SSR,logic,goodImpressionTurns
